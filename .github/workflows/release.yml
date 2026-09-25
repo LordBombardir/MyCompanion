@@ -7,18 +7,24 @@ jobs:
   build:
     runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
         target_type:
           - server
           - client
+        mode:
+          - debug
+          - release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - uses: xmake-io/github-action-setup-xmake@v1
         # with:
         #   xmake-version: branch@master
 
-      - uses: actions/cache@v6
+      - uses: actions/cache@v5
         with:
           path: |
             ~/AppData/Local/.xmake
@@ -26,23 +32,18 @@ jobs:
           restore-keys: |
             xmake-
 
-      - name: Setup LLVM
-        uses: ZhongRuoyu/setup-llvm@v0
-        with:
-          llvm-version: 22
-
       - run: |
           xmake repo -u
 
       - run: |
-          xmake f -a x64 -m release -p windows --target_type=${{ matrix.target_type }} -y
+          xmake f -a x64 -m ${{ matrix.mode }} -p windows -v -y --target_type=${{ matrix.target_type }}
 
       - run: |
-          xmake -w -y
+          xmake -v -y
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ github.event.repository.name }}-${{ github.sha }}-${{ matrix.target_type }}-windows-x64
+          name: ${{ github.event.repository.name }}-${{ github.sha }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64
           path: |
             bin/
 
@@ -51,13 +52,14 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
 
       - id: extract-release-notes
         uses: ffurrer2/extract-release-notes@v3
 
       - uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ github.event.release.tag_name }}
           body: |
             ${{ steps.extract-release-notes.outputs.release_notes }}
 
@@ -72,23 +74,72 @@ jobs:
         target_type:
           - server
           - client
+        mode:
+          - debug
+          - release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
 
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ github.event.repository.name }}-${{ github.sha }}-${{ matrix.target_type }}-windows-x64
+          name: ${{ github.event.repository.name }}-${{ github.sha }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64
           path: artifact
 
       - run: |
           cp CHANGELOG.md LICENSE README.md artifact/
 
       - run: |
-          zip -r ../${{ github.event.repository.name }}-${{ matrix.target_type }}-windows-x64.zip *
+          zip -r ../${{ github.event.repository.name }}-${{ github.event.release.tag_name }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64.zip *
         working-directory: artifact
+
+      - name: Calculate SHA256
+        id: calculate-sha256
+        run: |
+          echo release=$(sha256sum ${{ github.event.repository.name }}-${{ github.event.release.tag_name }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64.zip | awk '{print $1}') >> $GITHUB_OUTPUT
+
+      - name: Prepare SHA row
+        run: |
+          echo "| ${{ github.event.repository.name }}-${{ github.event.release.tag_name }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64.zip | ${{ steps.calculate-sha256.outputs.release }} |" > sha-row.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sha-row-${{ matrix.target_type }}-${{ matrix.mode }}
+          path: sha-row.txt
+      
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: |
+            ${{ github.event.repository.name }}-${{ github.event.release.tag_name }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64.zip
+    
+  finalize-release-body:
+    needs: upload-to-release
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sha-row-*
+          path: rows
+
+      - id: collect-sha-rows
+        run: |
+          find rows -name "sha-row.txt" -exec cat {} \; > table_rows.txt
+
+          {
+            echo "rows<<EOF"
+            echo "| File | SHA256 |"
+            echo "| ---- | ------ |"
+            cat table_rows.txt
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: softprops/action-gh-release@v3
         with:
-          files: |
-            ${{ github.event.repository.name }}-${{ matrix.target_type }}-windows-x64.zip
+          append_body: true
+          tag_name: ${{ github.event.release.tag_name }}
+          body: ${{ steps.collect-sha-rows.outputs.rows }}
