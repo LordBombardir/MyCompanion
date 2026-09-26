@@ -5,6 +5,7 @@
 
 #include <mc/deps/shared_types/legacy/LevelSoundEvent.h>
 #include <mc/deps/shared_types/legacy/actor/ArmorSlot.h>
+#include <mc/sound/SoundEventIdentifier.h>
 #include <mc/world/Container.h>
 #include <mc/world/actor/Actor.h>
 #include <mc/world/actor/player/Player.h>
@@ -27,8 +28,26 @@
 
 namespace companion {
 
+namespace {
+
+// clang-format off
+void playSoundEvent(Player& player, SoundEvent const& sound, Vec3 const& pos) {
+    auto const& id = sound.soundId;
+    if (std::holds_alternative<SharedTypes::Legacy::LevelSoundEvent>(id)) {
+        player.playPredictiveSynchronizedSound(std::get<SharedTypes::Legacy::LevelSoundEvent>(id), pos, -1, false);
+    } else if (std::holds_alternative<std::string>(id)) {
+        auto const& str = std::get<std::string>(id);
+        if (!str.empty()) {
+            player.playPredictiveSynchronizedSound(*reinterpret_cast<::SoundEventIdentifier const*>(&id), pos, -1, false);
+        }
+    }
+}
+// clang-format on
+
+} // namespace
+
 // ============================================================================
-// Dispenser equipping & dispensable field
+// Dispenser equipping & dispensable / allowed_entities fields
 // ============================================================================
 
 using DispenserEjectItemFn = void (*)(
@@ -62,13 +81,20 @@ LL_AUTO_TYPE_STATIC_HOOK(
                 static_cast<int>(std::floor(pos.y)),
                 static_cast<int>(std::floor(pos.z))
             );
+            auto const predicate = [&](Mob const& mob) -> bool {
+                if (!DispensableItemUtils::canDispenseToHumanoids(mob)) {
+                    return false;
+                }
+                return eq->canBeEquippedBy(mob);
+            };
+
             if (DispensableItemUtils::tryDispenseEquipment(
                     region,
                     container,
                     slot,
                     targetPos,
                     eq->slot,
-                    DispensableItemUtils::canDispenseToHumanoids,
+                    predicate,
                     false
                 )) {
                 return;
@@ -96,13 +122,37 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         if (!eq->dispensable) {
             return false;
         }
+
+        if (eq->allowedEntities.has_value()) {
+            BlockPos const targetPos(
+                static_cast<int>(std::floor(pos.x)),
+                static_cast<int>(std::floor(pos.y)),
+                static_cast<int>(std::floor(pos.z))
+            );
+            auto const predicate = [&](Mob const& mob) -> bool {
+                if (!DispensableItemUtils::canDispenseToHumanoids(mob)) {
+                    return false;
+                }
+                return eq->canBeEquippedBy(mob);
+            };
+
+            return DispensableItemUtils::tryDispenseEquipment(
+                region,
+                container,
+                slot,
+                targetPos,
+                eq->slot,
+                predicate,
+                false
+            );
+        }
     }
 
     return origin(region, container, slot, pos, face);
 }
 
 // ============================================================================
-// swappable field
+// swappable field & equip_sound & allowed_entities
 // ============================================================================
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -116,7 +166,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     HandSlot   handSlot
 ) {
     if (auto const eq = EquippableComponent::get(item)) {
-        if (!eq->swappable) {
+        if (!eq->swappable || !eq->canBeEquippedBy(player)) {
             return item;
         }
     }
@@ -136,6 +186,10 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 ) {
     if (auto const eq = EquippableComponent::get(item)) {
         if (eq->swappable) {
+            if (!eq->canBeEquippedBy(player)) {
+                return item;
+            }
+
             if (auto const armorSlot = toArmorSlot(eq->slot)) {
                 ItemStack const currentArmor = player.getArmor(*armorSlot);
 
@@ -175,12 +229,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
                         }
                     }
 
-                    player.playPredictiveSynchronizedSound(
-                        SharedTypes::Legacy::LevelSoundEvent::EquipGeneric,
-                        player.getPosition(),
-                        -1,
-                        false
-                    );
+                    playSoundEvent(player, eq->equipSound, player.getPosition());
                     return item;
                 }
             }
@@ -191,7 +240,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 }
 
 // ============================================================================
-// equip_on_interact & can_be_sheared fields
+// equip_on_interact, can_be_sheared & shearing_sound fields
 // ============================================================================
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -226,12 +275,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
                                 setSelectedItem(shearsCopy);
                             }
 
-                            playPredictiveSynchronizedSound(
-                                SharedTypes::Legacy::LevelSoundEvent::Shear,
-                                actor.getPosition(),
-                                -1,
-                                false
-                            );
+                            playSoundEvent(*this, eq->shearingSound, actor.getPosition());
 
                             ItemStack dropped = armor;
                             actor.setArmor(armorSlot, ItemStack::EMPTY_ITEM());
@@ -255,6 +299,10 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     if (!inHand.isNull() && inHand.mCount > 0) {
         if (auto const eq = EquippableComponent::get(inHand)) {
             if (eq->equipOnInteract) {
+                if (!eq->canBeEquippedBy(actor)) {
+                    return origin(actor, location);
+                }
+
                 if (auto const armorSlot = toArmorSlot(eq->slot)) {
                     ItemStack const& currentArmor = actor.getArmor(*armorSlot);
                     if (currentArmor.isNull() || currentArmor.mCount == 0) {
@@ -270,12 +318,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
                             setSelectedItem(handCopy);
                         }
 
-                        playPredictiveSynchronizedSound(
-                            SharedTypes::Legacy::LevelSoundEvent::EquipGeneric,
-                            actor.getPosition(),
-                            -1,
-                            false
-                        );
+                        playSoundEvent(*this, eq->equipSound, actor.getPosition());
 
                         InteractionResult result{};
                         result.mSuccess = true;
