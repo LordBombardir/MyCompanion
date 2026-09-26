@@ -16,8 +16,7 @@ namespace companion {
  *   The maximum number of items that can be stacked together.
  *
  * ### Unsupported parameters:
- * - Values > 99:
- *   - **Status**: [No plans to support] (Java Edition standard max stack size limit is 99).
+ * - None. All features of this component are fully supported.
  *
  * ### Command examples:
  * @code

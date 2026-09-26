@@ -36,6 +36,8 @@ public:
     void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
 
     void remove(ItemStackBase& stack) const override;
+
+    [[nodiscard]] static std::optional<int> get(ItemStackBase const& stack);
 };
 
 } // namespace companion

@@ -1,8 +1,10 @@
 #include "mod/component/types/EquippableComponent.h"
+#include "mod/component/types/UseCooldownComponent.h"
 #include "mod/hook/util/SlotUtils.h"
 
 #include <ll/api/memory/Hook.h>
 
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/deps/shared_types/legacy/LevelSoundEvent.h>
 #include <mc/deps/shared_types/legacy/actor/ArmorSlot.h>
 #include <mc/sound/SoundEventIdentifier.h>
@@ -184,6 +186,14 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     Player&    player,
     HandSlot   handSlot
 ) {
+    if (auto const cd = UseCooldownComponent::get(item)) {
+        HashedString const category =
+            cd->cooldownGroup ? HashedString(*cd->cooldownGroup) : HashedString(item.getRawNameId());
+        if (player.getItemCooldownLeft(category) > 0) {
+            return item;
+        }
+    }
+
     if (auto const eq = EquippableComponent::get(item)) {
         if (eq->swappable) {
             if (!eq->canBeEquippedBy(player)) {
@@ -203,17 +213,14 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
                                      && EnchantUtils::hasEnchant(Enchant::Type::CurseOfBinding, currentArmor);
 
                 if (!hasBinding || player.getPlayerGameType() == GameType::Creative) {
+                    ItemStack toEquip = item.clone();
+                    toEquip.mCount    = 1;
+
                     if (item.mCount <= 1) {
                         ItemStack swappedToHand = currentArmor.isNull() ? ItemStack::EMPTY_ITEM() : currentArmor;
-                        ItemStack toEquip       = item;
-
-                        toEquip.mCount = 1;
                         player.setArmor(*armorSlot, toEquip);
                         item = swappedToHand;
                     } else {
-                        ItemStack toEquip = item.clone();
-
-                        toEquip.mCount = 1;
                         if (player.getPlayerGameType() != GameType::Creative) {
                             item.remove(1);
                         }
@@ -230,13 +237,33 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
                     }
 
                     playSoundEvent(player, eq->equipSound, player.getPosition());
+
+                    if (auto const cd = UseCooldownComponent::get(toEquip)) {
+                        int const          durationTicks = static_cast<int>(std::round(cd->seconds * 20.0f));
+                        HashedString const category =
+                            cd->cooldownGroup ? HashedString(*cd->cooldownGroup) : HashedString(toEquip.getRawNameId());
+                        player.startItemCooldown(category, durationTicks, true);
+                    }
+
                     return item;
                 }
             }
         }
     }
 
-    return origin(item, player, handSlot);
+    auto const cd       = UseCooldownComponent::get(item);
+    auto const category = cd
+                            ? (cd->cooldownGroup ? HashedString(*cd->cooldownGroup) : HashedString(item.getRawNameId()))
+                            : HashedString();
+
+    auto& result = origin(item, player, handSlot);
+
+    if (cd) {
+        int const durationTicks = static_cast<int>(std::round(cd->seconds * 20.0f));
+        player.startItemCooldown(category, durationTicks, true);
+    }
+
+    return result;
 }
 
 // ============================================================================

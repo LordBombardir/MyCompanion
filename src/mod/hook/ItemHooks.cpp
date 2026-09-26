@@ -1,19 +1,43 @@
 #include "mod/component/ComponentPatch.h"
 #include "mod/component/ComponentRegistry.h"
 #include "mod/component/ComponentStorage.h"
+#include "mod/component/types/EnchantmentGlintOverrideComponent.h"
 #include "mod/component/types/EquippableComponent.h"
 #include "mod/component/types/GliderComponent.h"
+#include "mod/component/types/ItemNameComponent.h"
+#include "mod/component/types/MaxDamageComponent.h"
+#include "mod/component/types/MaxStackSizeComponent.h"
+#include "mod/component/types/RarityComponent.h"
+#include "mod/component/types/RepairCostComponent.h"
+#include "mod/component/types/TooltipDisplayComponent.h"
+#include "mod/component/types/UseCooldownComponent.h"
 #include "mod/component/util/NbtUtils.h"
+#include "mod/component/util/TextFormatter.h"
 #include "mod/hook/util/SlotUtils.h"
 
 #include <ll/api/memory/Hook.h>
 
+#include <mc/client/gui/screens/models/ClientInstanceModel.h>
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/deps/json/Value.h>
+#include <mc/deps/nbt/ByteTag.h>
 #include <mc/deps/nbt/CompoundTag.h>
+#include <mc/deps/nbt/IntTag.h>
+#include <mc/deps/shared_types/item/ItemCooldownType.h>
 #include <mc/deps/shared_types/legacy/actor/ArmorSlot.h>
+#include <mc/safety/RedactableString.h>
+#include <mc/world/actor/player/Player.h>
 #include <mc/world/item/Item.h>
 #include <mc/world/item/ItemInstance.h>
 #include <mc/world/item/ItemStackBase.h>
+#include <mc/world/item/ItemUseMethod.h>
+#include <mc/world/item/Rarity.h>
+#include <mc/world/item/components/ComponentItem.h>
+#include <mc/world/level/Level.h>
+
+#include <algorithm>
+#include <cmath>
+#include <sstream>
 
 namespace companion {
 
@@ -26,6 +50,74 @@ bool isCompanionComponentKey(std::string_view key) {
 
     return ComponentRegistry::getInstance().find(key) != nullptr;
 }
+
+std::string filterHoverText(std::string const& text, ItemStackBase const& item, TooltipDisplay const& config) {
+    if (config.hiddenComponents.empty() || text.empty()) {
+        return text;
+    }
+
+    bool hideUnbreakable = false;
+    bool hideLore        = false;
+
+    for (auto const& comp : config.hiddenComponents) {
+        std::string_view name = comp;
+        if (name.starts_with("minecraft:")) {
+            name.remove_prefix(10);
+        }
+        if (name == "unbreakable") {
+            hideUnbreakable = true;
+        } else if (name == "lore") {
+            hideLore = true;
+        }
+    }
+
+    auto const loreList = hideLore ? item.getCustomLore() : std::vector<std::string>{};
+
+    std::istringstream stream(text);
+    std::string        line;
+    std::string        result;
+
+    while (std::getline(stream, line)) {
+        if (line.empty()) {
+            continue;
+        }
+
+        if (hideUnbreakable && line.find("Unbreakable") != std::string::npos) {
+            continue;
+        }
+
+        if (hideLore && !loreList.empty()) {
+            bool isLoreLine = false;
+            for (auto const& l : loreList) {
+                if (line.find(l) != std::string::npos) {
+                    isLoreLine = true;
+                    break;
+                }
+            }
+
+            if (isLoreLine) {
+                continue;
+            }
+        }
+
+        if (!result.empty()) {
+            result += '\n';
+        }
+        result += line;
+    }
+
+    return result;
+}
+
+thread_local ItemStackBase const* gCurrentHurtItemStack = nullptr;
+
+struct HurtItemStackGuard {
+    explicit HurtItemStackGuard(ItemStackBase const* stack) { gCurrentHurtItemStack = stack; }
+    ~HurtItemStackGuard() { gCurrentHurtItemStack = nullptr; }
+
+    HurtItemStackGuard(HurtItemStackGuard const&)            = delete;
+    HurtItemStackGuard& operator=(HurtItemStackGuard const&) = delete;
+};
 
 } // namespace
 
@@ -169,10 +261,294 @@ LL_AUTO_TYPE_STATIC_HOOK(
             return true;
         }
 
-        return item.getDamageValue() < item.mItem->getMaxDamage() - 1;
+        short const maxDamage = MaxDamageComponent::get(item).value_or(item.mItem->getMaxDamage());
+        return item.getDamageValue() < maxDamage - 1;
     }
 
     return false;
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemIsGlintHook,
+    ll::memory::HookPriority::Normal,
+    Item,
+    &Item::$isGlint,
+    bool,
+    ItemStackBase const& stack
+) {
+    if (auto const glint = EnchantmentGlintOverrideComponent::get(stack)) {
+        return *glint;
+    }
+
+    return origin(stack);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemBuildDescriptionNameHook,
+    ll::memory::HookPriority::Normal,
+    Item,
+    &Item::$buildDescriptionName,
+    std::string,
+    ItemStackBase const& stack
+) {
+    if (auto const* nameTag = ItemNameComponent::get(stack)) {
+        return TextFormatter::toLegacy(*nameTag);
+    }
+
+    return origin(stack);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemBuildRedactedDescriptionNameHook,
+    ll::memory::HookPriority::Normal,
+    Item,
+    &Item::$buildRedactedDescriptionName,
+    Bedrock::Safety::RedactableString const,
+    ItemStackBase const& stack
+) {
+    if (auto const* nameTag = ItemNameComponent::get(stack)) {
+        return Bedrock::Safety::RedactableString(TextFormatter::toLegacy(*nameTag));
+    }
+
+    return origin(stack);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseHurtAndBreakHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::hurtAndBreak,
+    bool,
+    int    deltaDamage,
+    Actor* owner
+) {
+    HurtItemStackGuard const guard(this);
+    return origin(deltaDamage, owner);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(ItemGetMaxDamageHook, ll::memory::HookPriority::Normal, Item, &Item::$getMaxDamage, short) {
+    if (gCurrentHurtItemStack) {
+        if (auto const customMax = MaxDamageComponent::get(*gCurrentHurtItemStack)) {
+            return static_cast<short>(std::clamp(*customMax, 1, 32767));
+        }
+    }
+
+    return origin();
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ComponentItemGetMaxDamageHook,
+    ll::memory::HookPriority::Normal,
+    ComponentItem,
+    &ComponentItem::$getMaxDamage,
+    short
+) {
+    if (gCurrentHurtItemStack) {
+        if (auto const customMax = MaxDamageComponent::get(*gCurrentHurtItemStack)) {
+            return static_cast<short>(std::clamp(*customMax, 1, 32767));
+        }
+    }
+
+    return origin();
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseIsDamageableItemHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::isDamageableItem,
+    bool
+) {
+    if (MaxDamageComponent::get(*this).has_value()) {
+        if (mUserData) {
+            if (auto const* tag = mUserData->get("Unbreakable")) {
+                if (tag->getId() == Tag::Type::Byte && static_cast<ByteTag const*>(tag)->data != 0) {
+                    return false;
+                }
+                if (tag->getId() == Tag::Type::Int && static_cast<IntTag const*>(tag)->data != 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    return origin();
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseGetMaxStackSizeHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::getMaxStackSize,
+    uchar
+) {
+    if (auto const size = MaxStackSizeComponent::get(*this)) {
+        return static_cast<uchar>(std::clamp(*size, 1, 99));
+    }
+
+    return origin();
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemGetRarityHook,
+    ll::memory::HookPriority::Normal,
+    Item,
+    &Item::$getRarity,
+    ::Rarity,
+    ItemStackBase const& stack
+) {
+    if (auto const rarity = RarityComponent::get(stack)) {
+        return static_cast<::Rarity>(*rarity);
+    }
+
+    return origin(stack);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemGetHoverTextColorHook,
+    ll::memory::HookPriority::Normal,
+    Item,
+    &Item::$getHoverTextColor,
+    std::string,
+    ItemStackBase const& stack
+) {
+    if (auto const rarity = RarityComponent::get(stack)) {
+        switch (*rarity) {
+        case Rarity::Common:
+            return "\xc2\xa7"
+                   "f";
+        case Rarity::Uncommon:
+            return "\xc2\xa7"
+                   "e";
+        case Rarity::Rare:
+            return "\xc2\xa7"
+                   "b";
+        case Rarity::Epic:
+            return "\xc2\xa7"
+                   "d";
+        }
+    }
+
+    return origin(stack);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseGetBaseRepairCostHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::getBaseRepairCost,
+    int
+) {
+    if (auto const cost = RepairCostComponent::get(*this)) {
+        return *cost;
+    }
+
+    return origin();
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ClientInstanceModelGetFormattedHoverTextHook,
+    ll::memory::HookPriority::Normal,
+    ClientInstanceModel,
+    &ClientInstanceModel::$getFormattedHoverText,
+    std::string,
+    ItemStackBase const& item,
+    bool const           showCategory
+) {
+    if (auto const tooltip = TooltipDisplayComponent::get(item)) {
+        if (tooltip->hideTooltip) {
+            return "";
+        }
+
+        auto text = origin(item, showCategory);
+        return filterHoverText(text, item, *tooltip);
+    }
+
+    return origin(item, showCategory);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseGetFormattedHovertextHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::getFormattedHovertext,
+    Bedrock::Safety::RedactableString,
+    Level& level,
+    bool   showCategory
+) {
+    if (auto const tooltip = TooltipDisplayComponent::get(*this)) {
+        if (tooltip->hideTooltip) {
+            return Bedrock::Safety::RedactableString("");
+        }
+    }
+
+    return origin(level, showCategory);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseStartCooldownHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::startCooldown,
+    void,
+    Player&                       player,
+    SharedTypes::ItemCooldownType type
+) {
+    if (auto const cd = UseCooldownComponent::get(*this)) {
+        int const durationTicks = static_cast<int>(std::round(cd->seconds * 20.0f));
+
+        HashedString const category =
+            cd->cooldownGroup ? HashedString(*cd->cooldownGroup) : HashedString(getRawNameId());
+        player.startItemCooldown(category, durationTicks, true);
+    }
+
+    origin(player, type);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseIsOnCooldownHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::isOnCooldown,
+    bool,
+    Player&                       player,
+    SharedTypes::ItemCooldownType type
+) {
+    if (auto const cd = UseCooldownComponent::get(*this)) {
+        HashedString const category =
+            cd->cooldownGroup ? HashedString(*cd->cooldownGroup) : HashedString(getRawNameId());
+        if (player.getItemCooldownLeft(category) > 0) {
+            return true;
+        }
+    }
+
+    return origin(player, type);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemUseTimeDepletedHook,
+    ll::memory::HookPriority::Normal,
+    Item,
+    &Item::$useTimeDepleted,
+    ItemUseMethod,
+    ItemStack& inoutInstance,
+    Level*     level,
+    Player*    player
+) {
+    auto const result = origin(inoutInstance, level, player);
+
+    if (player) {
+        if (auto const cd = UseCooldownComponent::get(inoutInstance)) {
+            int const durationTicks = static_cast<int>(std::round(cd->seconds * 20.0f));
+
+            HashedString const category =
+                cd->cooldownGroup ? HashedString(*cd->cooldownGroup) : HashedString(inoutInstance.getRawNameId());
+            player->startItemCooldown(category, durationTicks, true);
+        }
+    }
+
+    return result;
 }
 
 } // namespace companion
