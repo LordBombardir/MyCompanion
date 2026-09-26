@@ -4,7 +4,26 @@
 
 namespace companion {
 
-// minecraft:damage=<0..32767>. Stored in the vanilla damage value.
+/**
+ * @brief Durability damage component `minecraft:damage` (Java Edition 1.20.5+).
+ *
+ * @details Sets the amount of durability damage the item has sustained. A value of 0 means
+ * undamaged; higher values indicate greater wear (closer to breaking).
+ * Directly mapped to native `ItemStackBase::setDamageValue` and `ItemStackBase::getDamageValue`.
+ *
+ * ### Supported parameters:
+ * - `<integer>` (integer in range 0..32767):
+ *   The durability damage points currently applied to the item.
+ *
+ * ### Unsupported parameters:
+ * - None. All features of this component are fully supported.
+ *
+ * ### Command examples:
+ * @code
+ * /give @s diamond_sword[damage=500]
+ * /give @s elytra[damage=431]
+ * @endcode
+ */
 class DamageComponent final : public IntRangeComponent {
 public:
     static constexpr std::string_view kId = "damage";

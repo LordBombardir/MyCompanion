@@ -6,7 +6,28 @@
 
 namespace companion {
 
-// minecraft:max_damage=<1..32767> (Bedrock stores damage as short)
+/**
+ * @brief Maximum durability component `minecraft:max_damage` (Java Edition 1.20.5+).
+ *
+ * @details Overrides the maximum durability of an item. In Bedrock Edition, item damage and
+ * durability are natively represented using 16-bit integers (`short`), restricting the supported
+ * range to `1..32767`.
+ * Hooked via `Item::getMaxDamage` in `ItemHooks.cpp`.
+ *
+ * ### Supported parameters:
+ * - `<integer>` (integer in range 1..32767):
+ *   The maximum durability points of the item.
+ *
+ * ### Unsupported parameters:
+ * - Values > 32767:
+ *   - **Status**: [No plans to support] (hardware/engine limitation of the Bedrock Edition 16-bit damage representation).
+ *
+ * ### Command examples:
+ * @code
+ * /give @s diamond_sword[max_damage=3000]
+ * /give @s wooden_pickaxe[max_damage=500]
+ * @endcode
+ */
 class MaxDamageComponent final : public IntRangeComponent {
 public:
     static constexpr std::string_view kId = "max_damage";

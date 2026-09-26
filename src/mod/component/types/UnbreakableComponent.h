@@ -6,7 +6,26 @@
 
 namespace companion {
 
-// minecraft:unbreakable={} — the item does not lose durability.
+/**
+ * @brief Unbreakable item component `minecraft:unbreakable` (Java Edition 1.20.5+).
+ *
+ * @details Prevents the item from losing durability points through any gameplay mechanism
+ * (attacking, mining blocks, taking damage while worn, or gliding).
+ * Synchronized with the native Bedrock unbreakable property via `ItemStackBase::setUnbreakable(true/false)`.
+ *
+ * ### Supported parameters:
+ * - `<unit>` (empty compound `{}`):
+ *   Unit component; takes no mandatory parameters.
+ *
+ * ### Unsupported parameters:
+ * - None. All features of this component are fully supported.
+ *
+ * ### Command examples:
+ * @code
+ * /give @s netherite_sword[unbreakable={}]
+ * /give @s elytra[unbreakable={}]
+ * @endcode
+ */
 class UnbreakableComponent final : public UnitComponent {
 public:
     static constexpr std::string_view kId = "unbreakable";
