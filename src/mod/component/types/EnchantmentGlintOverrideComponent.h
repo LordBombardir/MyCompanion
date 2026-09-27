@@ -10,7 +10,6 @@ namespace companion {
  * @details Forcibly controls whether the visual enchantment glint (foil animation) is displayed
  * on the item. Setting this to `true` gives unenchanted items the enchantment sheen; setting it
  * to `false` removes the sheen even if the item has enchantments.
- * Hooked via `ItemStackBase::isGlint`.
  *
  * ### Supported parameters:
  * - `<bool>` (bool):

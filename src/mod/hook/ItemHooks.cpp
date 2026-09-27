@@ -17,8 +17,19 @@
 
 #include <ll/api/memory/Hook.h>
 
+#include <mc/client/gui/controls/UIPropertyBag.h>
+#include <mc/client/gui/controls/renderers/InventoryItemRenderer.h>
+#include <mc/client/gui/screens/ItemRendererData.h>
+#include <mc/client/gui/screens/ItemRendererDataHelpers.h>
+#include <mc/client/gui/screens/ScreenController.h>
+#include <mc/client/gui/screens/controllers/ContainerScreenController.h>
+#include <mc/client/gui/screens/controllers/HudScreenController.h>
 #include <mc/client/gui/screens/models/ClientInstanceModel.h>
+#include <mc/client/gui/screens/models/ClientInstanceScreenModel.h>
+#include <mc/client/gui/screens/models/MinecraftScreenModel.h>
+#include <mc/client/player/LocalPlayer.h>
 #include <mc/deps/core/string/HashedString.h>
+#include <mc/deps/core/string/StringHash.h>
 #include <mc/deps/json/Value.h>
 #include <mc/deps/nbt/ByteTag.h>
 #include <mc/deps/nbt/CompoundTag.h>
@@ -26,7 +37,13 @@
 #include <mc/deps/shared_types/item/ItemCooldownType.h>
 #include <mc/deps/shared_types/legacy/actor/ArmorSlot.h>
 #include <mc/safety/RedactableString.h>
+#include <mc/world/Container.h>
+#include <mc/world/actor/player/Inventory.h>
 #include <mc/world/actor/player/Player.h>
+#include <mc/world/actor/player/PlayerUISlot.h>
+#include <mc/world/containers/SlotData.h>
+#include <mc/world/containers/managers/controllers/HudContainerManagerController.h>
+#include <mc/world/containers/managers/controllers/SelectedSlotInfo.h>
 #include <mc/world/item/Item.h>
 #include <mc/world/item/ItemInstance.h>
 #include <mc/world/item/ItemStackBase.h>
@@ -261,7 +278,7 @@ LL_AUTO_TYPE_STATIC_HOOK(
             return true;
         }
 
-        short const maxDamage = MaxDamageComponent::get(item).value_or(item.mItem->getMaxDamage());
+        short const maxDamage = static_cast<short>(MaxDamageComponent::get(item).value_or(item.mItem->getMaxDamage()));
         return item.getDamageValue() < maxDamage - 1;
     }
 
@@ -281,6 +298,235 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     return origin(stack);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseGetIdAuxEnchantedHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::getIdAuxEnchanted,
+    int
+) {
+    int const idAux = origin();
+    if (auto const glint = EnchantmentGlintOverrideComponent::get(*this)) {
+        return *glint ? (idAux | 0x8000) : (idAux & ~0x8000);
+    }
+
+    return idAux;
+}
+
+LL_AUTO_STATIC_HOOK(
+    ItemRendererDataSetItemRendererBindingsHook,
+    ll::memory::HookPriority::Normal,
+    &ItemRendererDataHelpers::setItemRendererBindings,
+    void,
+    ItemRendererData&    itemData,
+    ItemStackBase const& item
+) {
+    origin(itemData, item);
+    if (auto const glint = EnchantmentGlintOverrideComponent::get(item)) {
+        if (*glint) {
+            itemData.itemIdAux    = itemData.itemIdAux | 0x8000;
+            itemData.bannerColors = "companion:glint";
+        } else {
+            itemData.itemIdAux    = itemData.itemIdAux & ~0x8000;
+            itemData.bannerColors = "companion:no_glint";
+        }
+    }
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    HudScreenControllerBindCollectionHook,
+    ll::memory::HookPriority::Normal,
+    HudScreenController,
+    &HudScreenController::$bind,
+    bool,
+    std::string const& collectionName,
+    uint               collectionNameHash,
+    int                collectionIndex,
+    std::string const& bindingName,
+    uint               bindingNameHash,
+    std::string const& bindingNameOverride,
+    UIPropertyBag&     bag
+) {
+    bool const result = origin(
+        collectionName,
+        collectionNameHash,
+        collectionIndex,
+        bindingName,
+        bindingNameHash,
+        bindingNameOverride,
+        bag
+    );
+
+    if (bindingNameHash == StringHash("#item_renderer_data") || bindingName == "#item_renderer_data"
+        || bindingNameOverride == "#item_renderer_data" || bindingName == "#item_id_aux"
+        || bindingNameOverride == "#item_id_aux") {
+        ItemStackBase const* stack = nullptr;
+
+        if (mHudScreenManagerController) {
+            stack = &mHudScreenManagerController->getItemStack(collectionName, collectionIndex);
+        }
+
+        if ((!stack || stack->isNull()) && mMinecraftScreenModel) {
+            if (auto* player = mMinecraftScreenModel->getLocalPlayer()) {
+                if (collectionIndex >= 0 && collectionIndex < 9) {
+                    stack = &player->getInventory().getItem(collectionIndex);
+                }
+            }
+        }
+
+        if (stack && !stack->isNull()) {
+            if (auto const glint = EnchantmentGlintOverrideComponent::get(*stack)) {
+                if (*glint) {
+                    (*bag.mJsonValue)["#companion_glint"] = true;
+                    (*bag.mJsonValue)["#banner_colors"]   = "companion:glint";
+                } else {
+                    (*bag.mJsonValue)["#companion_glint"] = false;
+                    (*bag.mJsonValue)["#banner_colors"]   = "companion:no_glint";
+                }
+            }
+        }
+    }
+
+    return result;
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ScreenControllerBindSingleHook,
+    ll::memory::HookPriority::Normal,
+    ScreenController,
+    &ScreenController::$bind,
+    bool,
+    std::string const& bindingName,
+    uint               bindingNameHash,
+    std::string const& bindingNameOverride,
+    UIPropertyBag&     bag
+) {
+    bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
+
+    constexpr auto kInventorySelectedItemHash = StringHash("#inventory_selected_item");
+    if (bindingNameHash == kInventorySelectedItemHash || bindingName == "#inventory_selected_item"
+        || bindingName == "#item_id_aux" || bindingNameOverride == "#item_id_aux") {
+        ItemStackBase const* stack = nullptr;
+
+        if (_isContainerScreen()) {
+            auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<ScreenController*>(this));
+
+            auto const  slotInfo = containerScreen->_getSelectedSlotInfo();
+            auto const& slot     = slotInfo.mSlot;
+            if (!slot.mCollectionName->empty() && slot.mCollectionIndex >= 0) {
+                auto const& s =
+                    containerScreen->_getTakeableItemStackBase(*slot.mCollectionName, slot.mCollectionIndex);
+                if (!s.isNull()) {
+                    stack = &s;
+                }
+            }
+
+            if (!stack || stack->isNull()) {
+                auto const& selSlot = *containerScreen->mSelectedSlotData;
+                if (!selSlot.mCollectionName->empty() && selSlot.mCollectionIndex >= 0) {
+                    auto const& s =
+                        containerScreen->_getTakeableItemStackBase(*selSlot.mCollectionName, selSlot.mCollectionIndex);
+                    if (!s.isNull()) {
+                        stack = &s;
+                    }
+                }
+            }
+
+            if (!stack || stack->isNull()) {
+                auto const& dragSlot = *containerScreen->mStartDraggingSlotData;
+                if (!dragSlot.mCollectionName->empty() && dragSlot.mCollectionIndex >= 0) {
+                    auto const& s = containerScreen->_getTakeableItemStackBase(
+                        *dragSlot.mCollectionName,
+                        dragSlot.mCollectionIndex
+                    );
+                    if (!s.isNull()) {
+                        stack = &s;
+                    }
+                }
+            }
+
+            if (!stack || stack->isNull()) {
+                if (!containerScreen->mDraggingCollectionName->empty()
+                    && containerScreen->mDraggingCollectionIndex >= 0) {
+                    auto const& s = containerScreen->_getTakeableItemStackBase(
+                        *containerScreen->mDraggingCollectionName,
+                        containerScreen->mDraggingCollectionIndex
+                    );
+                    if (!s.isNull()) {
+                        stack = &s;
+                    }
+                }
+            }
+
+            if ((!stack || stack->isNull()) && containerScreen->mClientInstanceScreenModel) {
+                if (auto* player = containerScreen->mClientInstanceScreenModel->getLocalPlayer()) {
+                    auto const& cursorItem =
+                        player->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
+                    if (!cursorItem.isNull()) {
+                        stack = &cursorItem;
+                    }
+                }
+            }
+        }
+
+        if (stack && !stack->isNull()) {
+            if (auto const glint = EnchantmentGlintOverrideComponent::get(*stack)) {
+                if (bag.mJsonValue->isObject() && bag.mJsonValue->isMember("#item_id_aux")) {
+                    int idAux = (*bag.mJsonValue)["#item_id_aux"].asInt(0);
+                    if (*glint) {
+                        idAux |= 0x8000;
+                    } else {
+                        idAux &= ~0x8000;
+                    }
+                    (*bag.mJsonValue)["#item_id_aux"] = idAux;
+                }
+                (*bag.mJsonValue)["#companion_glint"] = *glint;
+                (*bag.mJsonValue)["#banner_colors"]   = *glint ? "companion:glint" : "companion:no_glint";
+            }
+        }
+    }
+
+    return result;
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    InventoryItemRendererUpdateHook,
+    ll::memory::HookPriority::Normal,
+    InventoryItemRenderer,
+    &InventoryItemRenderer::_update,
+    bool,
+    InventoryItemRenderer::UpdateData const& data
+) {
+    bool const result = origin(data);
+
+    if (data.mOwnerPropertyBag) {
+        auto const&         json = *data.mOwnerPropertyBag->mJsonValue;
+        std::optional<bool> glintOverride;
+
+        if (json.isMember("#companion_glint")) {
+            glintOverride = json["#companion_glint"].asBool(false);
+        } else if (json.isMember("#banner_colors")) {
+            auto const colors = json["#banner_colors"].asString("");
+            if (colors == "companion:no_glint") {
+                glintOverride = false;
+            } else if (colors == "companion:glint") {
+                glintOverride = true;
+            }
+        }
+
+        if (glintOverride.has_value()) {
+            mIsEnchanted = *glintOverride;
+            if (!*glintOverride && mUIMaterialType == UIMaterialType::ItemGlintStencil) {
+                mUIMaterialType = UIMaterialType::Item;
+            } else if (*glintOverride && mUIMaterialType == UIMaterialType::Item) {
+                mUIMaterialType = UIMaterialType::ItemGlintStencil;
+            }
+        }
+    }
+
+    return result;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(

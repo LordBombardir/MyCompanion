@@ -52,21 +52,11 @@ void playSoundEvent(Player& player, SoundEvent const& sound, Vec3 const& pos) {
 // Dispenser equipping & dispensable / allowed_entities fields
 // ============================================================================
 
-using DispenserEjectItemFn = void (*)(
-    BlockSource&     region,
-    Vec3 const&      pos,
-    uchar            face,
-    ItemStack const& item,
-    Container&       container,
-    int              slot,
-    int              countLimit
-);
-
 LL_AUTO_TYPE_STATIC_HOOK(
     DispenserBlockEjectItemHook,
     ll::memory::HookPriority::Normal,
     DispenserBlock,
-    static_cast<DispenserEjectItemFn>(&DispenserBlock::ejectItem),
+    &DispenserBlock::ejectItem,
     void,
     BlockSource&     region,
     Vec3 const&      pos,

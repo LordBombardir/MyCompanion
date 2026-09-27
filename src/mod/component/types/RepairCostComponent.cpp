@@ -20,13 +20,6 @@ void RepairCostComponent::remove(ItemStackBase& stack) const {
     stack.setRepairCost(0);
 }
 
-std::optional<int> RepairCostComponent::get(ItemStackBase const& stack) {
-    if (auto const val = readInt(stack, kId)) {
-        return val;
-    }
-
-    int const cost = stack.getBaseRepairCost();
-    return cost > 0 ? std::optional<int>(cost) : std::nullopt;
-}
+std::optional<int> RepairCostComponent::get(ItemStackBase const& stack) { return readInt(stack, kId); }
 
 } // namespace companion
