@@ -45,6 +45,7 @@
 #include <mc/world/containers/managers/controllers/HudContainerManagerController.h>
 #include <mc/world/containers/managers/controllers/SelectedSlotInfo.h>
 #include <mc/world/item/Item.h>
+#include <mc/world/item/ItemGroup.h>
 #include <mc/world/item/ItemInstance.h>
 #include <mc/world/item/ItemStackBase.h>
 #include <mc/world/item/ItemUseMethod.h>
@@ -360,8 +361,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     );
 
     if (bindingNameHash == StringHash("#item_renderer_data") || bindingName == "#item_renderer_data"
-        || bindingNameOverride == "#item_renderer_data" || bindingName == "#item_id_aux"
-        || bindingNameOverride == "#item_id_aux") {
+        || bindingNameOverride == "#item_renderer_data") {
         ItemStackBase const* stack = nullptr;
 
         if (mHudScreenManagerController) {
@@ -385,7 +385,13 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
                     (*bag.mJsonValue)["#companion_glint"] = false;
                     (*bag.mJsonValue)["#banner_colors"]   = "companion:no_glint";
                 }
+            } else if (bag.mJsonValue->isObject()) {
+                bag.mJsonValue->removeMember("#companion_glint");
+                bag.mJsonValue->removeMember("#banner_colors");
             }
+        } else if (bag.mJsonValue->isObject()) {
+            bag.mJsonValue->removeMember("#companion_glint");
+            bag.mJsonValue->removeMember("#banner_colors");
         }
     }
 
@@ -405,67 +411,22 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 ) {
     bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
 
-    constexpr auto kInventorySelectedItemHash = StringHash("#inventory_selected_item");
-    if (bindingNameHash == kInventorySelectedItemHash || bindingName == "#inventory_selected_item"
-        || bindingName == "#item_id_aux" || bindingNameOverride == "#item_id_aux") {
+    if (bindingNameHash == StringHash("#inventory_selected_item") || bindingName == "#inventory_selected_item") {
         ItemStackBase const* stack = nullptr;
 
         if (_isContainerScreen()) {
             auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<ScreenController*>(this));
-
-            auto const  slotInfo = containerScreen->_getSelectedSlotInfo();
-            auto const& slot     = slotInfo.mSlot;
-            if (!slot.mCollectionName->empty() && slot.mCollectionIndex >= 0) {
-                auto const& s =
-                    containerScreen->_getTakeableItemStackBase(*slot.mCollectionName, slot.mCollectionIndex);
-                if (!s.isNull()) {
-                    stack = &s;
-                }
-            }
-
-            if (!stack || stack->isNull()) {
-                auto const& selSlot = *containerScreen->mSelectedSlotData;
-                if (!selSlot.mCollectionName->empty() && selSlot.mCollectionIndex >= 0) {
-                    auto const& s =
-                        containerScreen->_getTakeableItemStackBase(*selSlot.mCollectionName, selSlot.mCollectionIndex);
-                    if (!s.isNull()) {
-                        stack = &s;
-                    }
-                }
-            }
-
-            if (!stack || stack->isNull()) {
-                auto const& dragSlot = *containerScreen->mStartDraggingSlotData;
-                if (!dragSlot.mCollectionName->empty() && dragSlot.mCollectionIndex >= 0) {
-                    auto const& s = containerScreen->_getTakeableItemStackBase(
-                        *dragSlot.mCollectionName,
-                        dragSlot.mCollectionIndex
-                    );
-                    if (!s.isNull()) {
-                        stack = &s;
-                    }
-                }
-            }
-
-            if (!stack || stack->isNull()) {
-                if (!containerScreen->mDraggingCollectionName->empty()
-                    && containerScreen->mDraggingCollectionIndex >= 0) {
-                    auto const& s = containerScreen->_getTakeableItemStackBase(
-                        *containerScreen->mDraggingCollectionName,
-                        containerScreen->mDraggingCollectionIndex
-                    );
-                    if (!s.isNull()) {
-                        stack = &s;
-                    }
-                }
-            }
-
-            if ((!stack || stack->isNull()) && containerScreen->mClientInstanceScreenModel) {
+            if (containerScreen->mClientInstanceScreenModel) {
                 if (auto* player = containerScreen->mClientInstanceScreenModel->getLocalPlayer()) {
-                    auto const& cursorItem =
-                        player->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
-                    if (!cursorItem.isNull()) {
-                        stack = &cursorItem;
+                    auto const& cursorTemplate = player->mCursorSelectedItemGroup->mItemTemplate.get();
+                    if (!cursorTemplate.isNull() && cursorTemplate.mCount > 0) {
+                        stack = &cursorTemplate;
+                    } else {
+                        auto const& uiItem =
+                            player->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
+                        if (!uiItem.isNull() && uiItem.mCount > 0) {
+                            stack = &uiItem;
+                        }
                     }
                 }
             }
@@ -480,11 +441,19 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
                     } else {
                         idAux &= ~0x8000;
                     }
+
                     (*bag.mJsonValue)["#item_id_aux"] = idAux;
                 }
+
                 (*bag.mJsonValue)["#companion_glint"] = *glint;
                 (*bag.mJsonValue)["#banner_colors"]   = *glint ? "companion:glint" : "companion:no_glint";
+            } else if (bag.mJsonValue->isObject()) {
+                bag.mJsonValue->removeMember("#companion_glint");
+                bag.mJsonValue->removeMember("#banner_colors");
             }
+        } else if (bag.mJsonValue->isObject()) {
+            bag.mJsonValue->removeMember("#companion_glint");
+            bag.mJsonValue->removeMember("#banner_colors");
         }
     }
 
@@ -518,11 +487,6 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
         if (glintOverride.has_value()) {
             mIsEnchanted = *glintOverride;
-            if (!*glintOverride && mUIMaterialType == UIMaterialType::ItemGlintStencil) {
-                mUIMaterialType = UIMaterialType::Item;
-            } else if (*glintOverride && mUIMaterialType == UIMaterialType::Item) {
-                mUIMaterialType = UIMaterialType::ItemGlintStencil;
-            }
         }
     }
 
