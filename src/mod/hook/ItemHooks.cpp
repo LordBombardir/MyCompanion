@@ -127,14 +127,17 @@ std::string filterHoverText(std::string const& text, ItemStackBase const& item, 
     return result;
 }
 
-thread_local ItemStackBase const* gCurrentHurtItemStack = nullptr;
+thread_local ItemStackBase const* gActiveItemStack = nullptr;
 
-struct HurtItemStackGuard {
-    explicit HurtItemStackGuard(ItemStackBase const* stack) { gCurrentHurtItemStack = stack; }
-    ~HurtItemStackGuard() { gCurrentHurtItemStack = nullptr; }
+struct ActiveItemStackGuard {
+    ItemStackBase const* mOld{nullptr};
+    explicit ActiveItemStackGuard(ItemStackBase const* stack) : mOld(gActiveItemStack) { gActiveItemStack = stack; }
+    ~ActiveItemStackGuard() { gActiveItemStack = mOld; }
 
-    HurtItemStackGuard(HurtItemStackGuard const&)            = delete;
-    HurtItemStackGuard& operator=(HurtItemStackGuard const&) = delete;
+    ActiveItemStackGuard(ActiveItemStackGuard const&)            = delete;
+    ActiveItemStackGuard& operator=(ActiveItemStackGuard const&) = delete;
+    ActiveItemStackGuard(ActiveItemStackGuard&&)                 = delete;
+    ActiveItemStackGuard& operator=(ActiveItemStackGuard&&)      = delete;
 };
 
 } // namespace
@@ -350,6 +353,33 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     std::string const& bindingNameOverride,
     UIPropertyBag&     bag
 ) {
+    ItemStackBase const* stack = nullptr;
+
+    if (mHudScreenManagerController) {
+        stack = &mHudScreenManagerController->getItemStack(collectionName, collectionIndex);
+    }
+
+    if ((!stack || stack->isNull()) && mMinecraftScreenModel) {
+        if (auto* player = mMinecraftScreenModel->getLocalPlayer()) {
+            if (collectionIndex >= 0 && collectionIndex < 9) {
+                stack = &player->getInventory().getItem(collectionIndex);
+            }
+        }
+    }
+
+    std::optional<ActiveItemStackGuard> guard;
+
+    if (stack && !stack->isNull()
+        && (bindingNameHash == StringHash("#item_durability_total_amount")
+            || bindingNameHash == StringHash("#item_durability_current_amount")
+            || bindingNameHash == StringHash("#item_durability_visible")
+            || bindingName == "#item_durability_total_amount" || bindingName == "#item_durability_current_amount"
+            || bindingName == "#item_durability_visible" || bindingNameOverride == "#item_durability_total_amount"
+            || bindingNameOverride == "#item_durability_current_amount"
+            || bindingNameOverride == "#item_durability_visible")) {
+        guard.emplace(stack);
+    }
+
     bool const result = origin(
         collectionName,
         collectionNameHash,
@@ -362,20 +392,6 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     if (bindingNameHash == StringHash("#item_renderer_data") || bindingName == "#item_renderer_data"
         || bindingNameOverride == "#item_renderer_data") {
-        ItemStackBase const* stack = nullptr;
-
-        if (mHudScreenManagerController) {
-            stack = &mHudScreenManagerController->getItemStack(collectionName, collectionIndex);
-        }
-
-        if ((!stack || stack->isNull()) && mMinecraftScreenModel) {
-            if (auto* player = mMinecraftScreenModel->getLocalPlayer()) {
-                if (collectionIndex >= 0 && collectionIndex < 9) {
-                    stack = &player->getInventory().getItem(collectionIndex);
-                }
-            }
-        }
-
         if (stack && !stack->isNull()) {
             if (auto const glint = EnchantmentGlintOverrideComponent::get(*stack)) {
                 if (*glint) {
@@ -409,31 +425,56 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     std::string const& bindingNameOverride,
     UIPropertyBag&     bag
 ) {
-    bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
+    ItemStackBase const* cursorStack = nullptr;
 
-    if (bindingNameHash == StringHash("#inventory_selected_item") || bindingName == "#inventory_selected_item") {
-        ItemStackBase const* stack = nullptr;
-
-        if (_isContainerScreen()) {
-            auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<ScreenController*>(this));
-            if (containerScreen->mClientInstanceScreenModel) {
-                if (auto* player = containerScreen->mClientInstanceScreenModel->getLocalPlayer()) {
-                    auto const& cursorTemplate = player->mCursorSelectedItemGroup->mItemTemplate.get();
-                    if (!cursorTemplate.isNull() && cursorTemplate.mCount > 0) {
-                        stack = &cursorTemplate;
-                    } else {
-                        auto const& uiItem =
-                            player->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
-                        if (!uiItem.isNull() && uiItem.mCount > 0) {
-                            stack = &uiItem;
-                        }
+    if (_isContainerScreen()) {
+        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<ScreenController*>(this));
+        if (containerScreen->mClientInstanceScreenModel) {
+            if (auto* player = containerScreen->mClientInstanceScreenModel->getLocalPlayer()) {
+                auto const& cursorTemplate = player->mCursorSelectedItemGroup->mItemTemplate.get();
+                if (!cursorTemplate.isNull() && cursorTemplate.mCount > 0) {
+                    cursorStack = &cursorTemplate;
+                } else {
+                    auto const& uiItem =
+                        player->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
+                    if (!uiItem.isNull() && uiItem.mCount > 0) {
+                        cursorStack = &uiItem;
                     }
                 }
             }
         }
+    }
 
-        if (stack && !stack->isNull()) {
-            if (auto const glint = EnchantmentGlintOverrideComponent::get(*stack)) {
+    std::optional<ActiveItemStackGuard> guard;
+    if (cursorStack && !cursorStack->isNull()) {
+        if (bindingNameHash == StringHash("#selected_item_durability_visible")
+            || bindingNameHash == StringHash("#selected_item_durability_total_amount")
+            || bindingNameHash == StringHash("#selected_item_durability_current_amount")
+            || bindingNameHash == StringHash("#inventory_selected_item")
+            || bindingNameHash == StringHash("#item_durability_total_amount")
+            || bindingNameHash == StringHash("#item_durability_current_amount")
+            || bindingNameHash == StringHash("#item_durability_visible")
+            || bindingName == "#selected_item_durability_visible"
+            || bindingName == "#selected_item_durability_total_amount"
+            || bindingName == "#selected_item_durability_current_amount" || bindingName == "#inventory_selected_item"
+            || bindingName == "#item_durability_visible" || bindingName == "#item_durability_total_amount"
+            || bindingName == "#item_durability_current_amount"
+            || bindingNameOverride == "#selected_item_durability_visible"
+            || bindingNameOverride == "#selected_item_durability_total_amount"
+            || bindingNameOverride == "#selected_item_durability_current_amount"
+            || bindingNameOverride == "#inventory_selected_item" || bindingNameOverride == "#item_durability_visible"
+            || bindingNameOverride == "#item_durability_total_amount"
+            || bindingNameOverride == "#item_durability_current_amount") {
+            guard.emplace(cursorStack);
+        }
+    }
+
+    bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
+
+    if (bindingNameHash == StringHash("#inventory_selected_item") || bindingName == "#inventory_selected_item"
+        || bindingNameOverride == "#inventory_selected_item") {
+        if (cursorStack && !cursorStack->isNull()) {
+            if (auto const glint = EnchantmentGlintOverrideComponent::get(*cursorStack)) {
                 if (bag.mJsonValue->isObject() && bag.mJsonValue->isMember("#item_id_aux")) {
                     int idAux = (*bag.mJsonValue)["#item_id_aux"].asInt(0);
                     if (*glint) {
@@ -458,6 +499,50 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     return result;
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ScreenControllerBindCollectionHook,
+    ll::memory::HookPriority::Normal,
+    ScreenController,
+    &ScreenController::$bind,
+    bool,
+    std::string const& collectionName,
+    uint               collectionNameHash,
+    int                collectionIndex,
+    std::string const& bindingName,
+    uint               bindingNameHash,
+    std::string const& bindingNameOverride,
+    UIPropertyBag&     bag
+) {
+    std::optional<ActiveItemStackGuard> guard;
+
+    if (bindingNameHash == StringHash("#item_durability_total_amount")
+        || bindingNameHash == StringHash("#item_durability_current_amount")
+        || bindingNameHash == StringHash("#item_durability_visible") || bindingName == "#item_durability_total_amount"
+        || bindingName == "#item_durability_current_amount" || bindingName == "#item_durability_visible"
+        || bindingNameOverride == "#item_durability_total_amount"
+        || bindingNameOverride == "#item_durability_current_amount"
+        || bindingNameOverride == "#item_durability_visible") {
+        if (_isContainerScreen()) {
+            auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<ScreenController*>(this));
+
+            auto const& item = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
+            if (!item.isNull()) {
+                guard.emplace(&item);
+            }
+        }
+    }
+
+    return origin(
+        collectionName,
+        collectionNameHash,
+        collectionIndex,
+        bindingName,
+        bindingNameHash,
+        bindingNameOverride,
+        bag
+    );
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -532,13 +617,13 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     int    deltaDamage,
     Actor* owner
 ) {
-    HurtItemStackGuard const guard(this);
+    ActiveItemStackGuard const guard(this);
     return origin(deltaDamage, owner);
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(ItemGetMaxDamageHook, ll::memory::HookPriority::Normal, Item, &Item::$getMaxDamage, short) {
-    if (gCurrentHurtItemStack) {
-        if (auto const customMax = MaxDamageComponent::get(*gCurrentHurtItemStack)) {
+    if (gActiveItemStack && gActiveItemStack->mItem.get() == this) {
+        if (auto const customMax = MaxDamageComponent::get(*gActiveItemStack)) {
             return static_cast<short>(std::clamp(*customMax, 1, 32767));
         }
     }
@@ -553,8 +638,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     &ComponentItem::$getMaxDamage,
     short
 ) {
-    if (gCurrentHurtItemStack) {
-        if (auto const customMax = MaxDamageComponent::get(*gCurrentHurtItemStack)) {
+    if (gActiveItemStack && gActiveItemStack->mItem.get() == static_cast<Item const*>(this)) {
+        if (auto const customMax = MaxDamageComponent::get(*gActiveItemStack)) {
             return static_cast<short>(std::clamp(*customMax, 1, 32767));
         }
     }
@@ -581,6 +666,23 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
             }
         }
         return true;
+    }
+
+    return origin();
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemStackBaseIsDamagedHook,
+    ll::memory::HookPriority::Normal,
+    ItemStackBase,
+    &ItemStackBase::isDamaged,
+    bool
+) {
+    if (MaxDamageComponent::get(*this).has_value()) {
+        if (!isDamageableItem()) {
+            return false;
+        }
+        return getDamageValue() > 0;
     }
 
     return origin();
@@ -693,6 +795,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         }
     }
 
+    ActiveItemStackGuard const guard(this);
     return origin(level, showCategory);
 }
 

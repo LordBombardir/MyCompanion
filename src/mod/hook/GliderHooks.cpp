@@ -2,6 +2,7 @@
 
 #include "mod/component/types/EquippableComponent.h"
 #include "mod/component/types/GliderComponent.h"
+#include "mod/component/types/MaxDamageComponent.h"
 #include "mod/hook/util/SlotUtils.h"
 
 #include <ll/api/memory/Hook.h>
@@ -38,7 +39,9 @@ bool canItemGlide(ItemStackBase const& stack, SharedTypes::Legacy::EquipmentSlot
     }
 
     if (stack.isDamageableItem()) {
-        if (stack.getDamageValue() >= stack.mItem->getMaxDamage() - 1) {
+        short const maxDamage =
+            static_cast<short>(MaxDamageComponent::get(stack).value_or(stack.mItem->getMaxDamage()));
+        if (stack.getDamageValue() >= maxDamage - 1) {
             return false;
         }
     }
