@@ -2,6 +2,7 @@
 
 #include "mod/component/util/NbtUtils.h"
 
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/world/actor/Actor.h>
 
 #include <fmt/format.h>
@@ -67,6 +68,11 @@ bool Equippable::canBeEquippedBy(Actor const& actor) const {
 
     for (std::string const& allowed : *allowedEntities) {
         std::string_view cleaned = allowed;
+
+        bool const isTagPrefix = cleaned.starts_with('#');
+        if (isTagPrefix) {
+            cleaned.remove_prefix(1);
+        }
         if (cleaned.starts_with("minecraft:")) {
             cleaned.remove_prefix(10);
         }
@@ -79,17 +85,8 @@ bool Equippable::canBeEquippedBy(Actor const& actor) const {
             return true;
         }
 
-        if (allowed.starts_with('#')) {
-            std::string_view tag = allowed;
-            tag.remove_prefix(1);
-
-            if (tag.starts_with("minecraft:")) {
-                tag.remove_prefix(10);
-            }
-
-            if (identifier.find(tag) != std::string_view::npos || typeName.find(tag) != std::string::npos) {
-                return true;
-            }
+        if (!cleaned.empty() && actor.hasFamily(cleaned)) {
+            return true;
         }
     }
 

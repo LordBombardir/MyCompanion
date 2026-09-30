@@ -51,7 +51,7 @@ struct Equippable {
  *   (e.g., `"armor.equip_diamond"`) or a sound event object `{sound_id: string, range?: float}`.
  * - `allowed_entities` (string | list<string>, default: all entities):
  *   Restricts which entities can equip this item. Supports entity type IDs
- *   (`"minecraft:zombie"`, `"horse"`), entity tags (`"#minecraft:skeletons"`),
+ *   (`"minecraft:zombie"`, `"armor_stand"`), entity families (`"#undead"`, `"monster"`),
  *   and players (`"player"`, `"minecraft:player"`).
  * - `dispensable` (bool, default `true`):
  *   Whether the item can be equipped onto an entity/armor stand in front of a dispenser when activated.

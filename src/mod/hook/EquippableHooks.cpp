@@ -10,8 +10,17 @@
 #include <mc/sound/SoundEventIdentifier.h>
 #include <mc/world/Container.h>
 #include <mc/world/actor/Actor.h>
+#include <mc/world/actor/ArmorStand.h>
+#include <mc/world/actor/Mob.h>
 #include <mc/world/actor/player/Player.h>
+#include <mc/world/containers/ContainerEnumName.h>
+#include <mc/world/containers/FullContainerName.h>
+#include <mc/world/containers/controllers/ItemAddType.h>
+#include <mc/world/containers/controllers/ItemSetType.h>
 #include <mc/world/gamemode/InteractionResult.h>
+#include <mc/world/inventory/network/ContainerScreenContext.h>
+#include <mc/world/inventory/network/SparseContainer.h>
+#include <mc/world/inventory/simulation/validation/ArmorContainerValidation.h>
 #include <mc/world/item/DispensableItemUtils.h>
 #include <mc/world/item/HandSlot.h>
 #include <mc/world/item/HumanoidArmorItem.h>
@@ -315,11 +324,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     // 2. equip_on_interact: If player holds an item with equip_on_interact == true
     if (!inHand.isNull() && inHand.mCount > 0) {
         if (auto const eq = EquippableComponent::get(inHand)) {
-            if (eq->equipOnInteract) {
-                if (!eq->canBeEquippedBy(actor)) {
-                    return origin(actor, location);
-                }
-
+            if (eq->equipOnInteract && eq->canBeEquippedBy(actor)) {
                 if (auto const armorSlot = toArmorSlot(eq->slot)) {
                     ItemStack const& currentArmor = actor.getArmor(*armorSlot);
                     if (currentArmor.isNull() || currentArmor.mCount == 0) {
@@ -348,6 +353,128 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     return origin(actor, location);
+}
+
+// ============================================================================
+// ArmorStand interaction & swapping allowed_entities enforcement
+// ============================================================================
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ArmorStandTrySwapItemHook,
+    ll::memory::HookPriority::Normal,
+    ArmorStand,
+    &ArmorStand::_trySwapItem,
+    bool,
+    Player&                            player,
+    SharedTypes::Legacy::EquipmentSlot slot
+) {
+    ItemStack const& heldItem = player.getSelectedItem();
+    if (!heldItem.isNull() && heldItem.mCount > 0) {
+        if (auto const eq = EquippableComponent::get(heldItem)) {
+            if (!eq->canBeEquippedBy(*this)) {
+                return false;
+            }
+        }
+    }
+    return origin(player, slot);
+}
+
+// ============================================================================
+// Direct inventory moving (cursor drop, shift-click auto-place, transaction validation)
+// ============================================================================
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    SparseContainerCanSetHook,
+    ll::memory::HookPriority::Normal,
+    SparseContainer,
+    &SparseContainer::canSet,
+    ItemSetType,
+    ContainerScreenContext const& context,
+    FullContainerName const&      name,
+    int                           slot,
+    ItemStackBase const&          item,
+    int                           amount
+) {
+    if (name.mName == ContainerEnumName::ArmorContainer || name.mName == ContainerEnumName::OffhandContainer) {
+        if (!item.isNull() && item.mCount > 0) {
+            if (auto const eq = EquippableComponent::get(item)) {
+                if (context.mPlayer && !eq->canBeEquippedBy(*context.mPlayer)) {
+                    return ItemSetType::None;
+                }
+            }
+        }
+    }
+    return origin(context, name, slot, item, amount);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    SparseContainerCanAddHook,
+    ll::memory::HookPriority::Normal,
+    SparseContainer,
+    &SparseContainer::canAdd,
+    ItemAddType,
+    ContainerScreenContext const& context,
+    FullContainerName const&      openContainerNetId,
+    int                           slot,
+    ItemStackBase const&          item,
+    int                           amount
+) {
+    if (openContainerNetId.mName == ContainerEnumName::ArmorContainer
+        || openContainerNetId.mName == ContainerEnumName::OffhandContainer) {
+        if (!item.isNull() && item.mCount > 0) {
+            if (auto const eq = EquippableComponent::get(item)) {
+                if (context.mPlayer && !eq->canBeEquippedBy(*context.mPlayer)) {
+                    return ItemAddType::None;
+                }
+            }
+        }
+    }
+    return origin(context, openContainerNetId, slot, item, amount);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    SparseContainerGetAvailableSetCountHook,
+    ll::memory::HookPriority::Normal,
+    SparseContainer,
+    &SparseContainer::getAvailableSetCount,
+    int,
+    ContainerScreenContext const& context,
+    FullContainerName const&      name,
+    int                           slot,
+    ItemStackBase const&          item
+) {
+    if (name.mName == ContainerEnumName::ArmorContainer || name.mName == ContainerEnumName::OffhandContainer) {
+        if (!item.isNull() && item.mCount > 0) {
+            if (auto const eq = EquippableComponent::get(item)) {
+                if (context.mPlayer && !eq->canBeEquippedBy(*context.mPlayer)) {
+                    return 0;
+                }
+            }
+        }
+    }
+    return origin(context, name, slot, item);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ArmorContainerValidationIsItemAllowedInSlotHook,
+    ll::memory::HookPriority::Normal,
+    ArmorContainerValidation,
+    &ArmorContainerValidation::$isItemAllowedInSlot,
+    bool,
+    ContainerScreenContext const& screenContext,
+    int const                     slot,
+    ItemStackBase const&          item,
+    int const                     amount,
+    bool                          isResult
+) {
+    if (!item.isNull() && item.mCount > 0) {
+        if (auto const eq = EquippableComponent::get(item)) {
+            if (screenContext.mPlayer && !eq->canBeEquippedBy(*screenContext.mPlayer)) {
+                return false;
+            }
+        }
+    }
+    return origin(screenContext, slot, item, amount, isResult);
 }
 
 } // namespace companion
