@@ -1,0 +1,29 @@
+#pragma once
+
+#include "companion/component/ItemComponent.h"
+
+#include <vector>
+
+namespace companion {
+
+// A validated set of component changes: keys are component ids ("minecraft:rarity" or "rarity"),
+// a "!id" key removes the component.
+class ComponentPatch final {
+public:
+    // Validates every entry; nothing is applied if any entry is invalid.
+    [[nodiscard]] static ll::Expected<ComponentPatch> parse(CompoundTag const& patch);
+
+    void applyTo(ItemStackBase& stack) const;
+
+    [[nodiscard]] bool empty() const noexcept { return mChanges.empty(); }
+
+private:
+    struct Change {
+        ItemComponent const*              component;
+        std::optional<CompoundTagVariant> value; // std::nullopt => remove
+    };
+
+    std::vector<Change> mChanges;
+};
+
+} // namespace companion
