@@ -17,6 +17,7 @@
 #include <mc/world/actor/ActorFlags.h>
 #include <mc/world/actor/Mob.h>
 #include <mc/world/actor/player/Player.h>
+#include <mc/world/actor/provider/MobGliding.h>
 #include <mc/world/item/Item.h>
 #include <mc/world/item/ItemStack.h>
 #include <mc/world/item/VanillaItemNames.h>
@@ -25,6 +26,7 @@
 #include <mc/world/level/Tick.h>
 
 #include <bitset>
+#include <cstring>
 
 namespace companion {
 
@@ -195,16 +197,83 @@ static void setCanGlideDetour(EntityContext& entity, bool canGlide) {
     }
 }
 
+static void* findSetCanGlide() {
+    void const* fallFlyFn = reinterpret_cast<void const*>(&MobGliding::getFallFlyTicks);
+    if (!fallFlyFn) {
+        return nullptr;
+    }
+
+    auto const* code = reinterpret_cast<uint8_t const*>(fallFlyFn);
+    // Handle IAT thunk (jmp qword ptr [rip + offset])
+    if (code[0] == 0xFF && code[1] == 0x25) {
+        int32_t const rel       = *reinterpret_cast<int32_t const*>(code + 2);
+        void* const*  targetPtr = reinterpret_cast<void* const*>(code + 6 + rel);
+
+        code = reinterpret_cast<uint8_t const*>(*targetPtr);
+    } else if (code[0] == 0xE9) {
+        // Handle jmp rel32
+        int32_t const rel = *reinterpret_cast<int32_t const*>(code + 1);
+
+        code = code + 5 + rel;
+    }
+
+    if (!code) {
+        return nullptr;
+    }
+
+    // Pattern: mov edx, 0xFA93038F (BA 8F 03 93 FA)
+    // 0xFA93038F is entt::type_id<ArmorFlyEnabledFlagComponent>().hash()
+    static constexpr uint8_t kPattern[] = {0xBA, 0x8F, 0x03, 0x93, 0xFA};
+
+    constexpr size_t kScanRange    = 1024;
+    size_t           patternOffset = 0;
+    bool             found         = false;
+
+    for (size_t i = 0x40; i + sizeof(kPattern) <= kScanRange; ++i) {
+        if (std::memcmp(code + i, kPattern, sizeof(kPattern)) == 0) {
+            patternOffset = i;
+
+            found = true;
+            break;
+        }
+    }
+
+    if (found) {
+        // push rsi (56), push rbx (53), sub rsp, imm8 (48 83 ec)
+        for (size_t i = patternOffset; i > 0; --i) {
+            if (code[i] == 0x56 && code[i + 1] == 0x53 && code[i + 2] == 0x48 && code[i + 3] == 0x83
+                && code[i + 4] == 0xEC) {
+                return const_cast<void*>(reinterpret_cast<void const*>(code + i));
+            }
+            if (code[i - 1] == 0xCC) {
+                return const_cast<void*>(reinterpret_cast<void const*>(code + i));
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 ll::Expected<> registerGliderHook() {
-    // clang-format off
-    static const auto kSig = ll::memory::Signature::parse(
-        "56 53 48 83 EC 58 89 D3 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 50 48 8B 41 08 8B 71 10 48 89 C1 BA 8F 03 93 FA"
-    );
-    void* target = kSig.view().resolve();
-    // clang-format on
+    void* target = findSetCanGlide();
+    if (!target) {
+        // if dynamic search failed
+        using namespace ll::memory_literals;
+
+        // clang-format off
+#ifdef LL_PLAT_S
+        static constexpr auto kSig = "56 53 48 83 EC 48 89 D3 48 8B 41 08 8B 71 10 48 89 C1 BA 8F 03 93 FA"_sig;
+#else
+        static constexpr auto kSig = "56 53 48 83 EC 58 89 D3 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 50 48 8B 41 08 8B 71 10 48 89 C1 BA 8F 03 93 FA"_sig;
+#endif
+        target = kSig.resolve();
+        // clang-format on
+    }
 
     if (!target) {
-        return ll::makeStringError("Signature for setCanGlide not found; full Java glider disabled");
+        return ll::makeStringError(
+            "Could not resolve setCanGlide (dynamic search and signature failed); full Java glider disabled"
+        );
     }
 
     int const status = ll::memory::hook(
