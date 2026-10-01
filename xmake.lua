@@ -2,7 +2,7 @@ add_rules("mode.debug", "mode.release")
 
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 
-add_requires("levilamina 26.51.5", {configs = {target_type = get_config("target_type")}})
+add_requires("levilamina 26.51.6", {configs = {target_type = get_config("target_type")}})
 
 add_requires("levibuildscript")
 
@@ -53,9 +53,11 @@ target("MyCompanion")
     add_includedirs("src")
 
     if is_config("target_type", "server") then
-        -- add_includedirs("src-server")
-        -- add_files("src-server/**.cpp")
+        add_includedirs("src-server")
+        add_files("src-server/**.cpp")
+        add_headerfiles("src-server/**.h")
     else
-        -- add_includedirs("src-client")
-        -- add_files("src-client/**.cpp")
+        add_includedirs("src-client")
+        add_files("src-client/**.cpp")
+        add_headerfiles("src-client/**.h")
     end
