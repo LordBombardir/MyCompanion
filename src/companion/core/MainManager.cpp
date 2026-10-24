@@ -2,18 +2,19 @@
 
 #include "companion/component/ComponentRegistry.h"
 #include "companion/core/Platform.h"
-#include "companion/hook/HookManager.h"
+#include "companion/runtime/RuntimeManager.h"
 
 namespace companion {
 
 ll::Expected<> MainManager::initModWhileLoading([[maybe_unused]] ll::mod::NativeMod& mod) {
     ComponentRegistry::getInstance().registerBuiltins();
 
-    if (auto res = HookManager::initHooks(); !res) {
+    if (auto res = RuntimeManager::init(); !res) {
         return res;
     }
 
     if (auto res = initPlatform(); !res) {
+        RuntimeManager::disable();
         return res;
     }
 
@@ -23,12 +24,14 @@ ll::Expected<> MainManager::initModWhileLoading([[maybe_unused]] ll::mod::Native
 ll::Expected<> MainManager::initModWhileEnabling([[maybe_unused]] ll::mod::NativeMod& mod) { return {}; }
 
 ll::Expected<> MainManager::disableMod() {
-    auto res1 = HookManager::disableHooks();
-    auto res2 = disablePlatform();
-    if (!res1) {
-        return res1;
+    auto platformRes = disablePlatform();
+
+    auto runtimeRes = RuntimeManager::disable();
+    if (!runtimeRes) {
+        return runtimeRes;
     }
-    return res2;
+
+    return platformRes;
 }
 
 } // namespace companion

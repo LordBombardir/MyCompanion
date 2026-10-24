@@ -1,0 +1,162 @@
+#include "companion/component/behavior/EnchantmentGlintOverride/GlintBindings.h"
+#include "companion/component/behavior/MaxStackSize/StackCountBindings.h"
+#include "companion/runtime/context/ActiveItemStackGuard.h"
+
+#include <ll/api/memory/Hook.h>
+#include <mc/client/gui/controls/UIPropertyBag.h>
+#include <mc/client/gui/screens/controllers/ContainerScreenController.h>
+#include <mc/client/gui/screens/controllers/HudScreenController.h>
+#include <mc/client/gui/screens/controllers/MinecraftScreenController.h>
+#include <mc/client/gui/screens/models/ClientInstanceScreenModel.h>
+#include <mc/client/gui/screens/models/MinecraftScreenModel.h>
+#include <mc/client/player/LocalPlayer.h>
+#include <mc/deps/json/Value.h>
+#include <mc/world/SimpleContainer.h>
+#include <mc/world/actor/player/Inventory.h>
+#include <mc/world/actor/player/PlayerUISlot.h>
+#include <mc/world/containers/managers/controllers/HudContainerManagerController.h>
+#include <mc/world/item/ItemGroup.h>
+#include <mc/world/item/ItemStackBase.h>
+#include <optional>
+#include <string>
+
+namespace companion {
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    HudScreenControllerBindCollectionHook,
+    ll::memory::HookPriority::Normal,
+    HudScreenController,
+    &HudScreenController::$bind,
+    bool,
+    std::string const& collectionName,
+    uint               collectionNameHash,
+    int                collectionIndex,
+    std::string const& bindingName,
+    uint               bindingNameHash,
+    std::string const& bindingNameOverride,
+    UIPropertyBag&     bag
+) {
+    ItemStackBase const* stack = nullptr;
+
+    if (mHudScreenManagerController) {
+        stack = &mHudScreenManagerController->getItemStack(collectionName, collectionIndex);
+    }
+
+    if ((!stack || stack->isNull()) && mMinecraftScreenModel) {
+        if (auto* player = mMinecraftScreenModel->getLocalPlayer()) {
+            if (collectionIndex >= 0 && collectionIndex < 9) {
+                stack = &player->getInventory().getItem(collectionIndex);
+            }
+        }
+    }
+
+    std::optional<ActiveItemStackGuard> guard;
+
+    if (stack && !stack->isNull()) {
+        guard.emplace(stack);
+    }
+
+    bool const result = origin(
+        collectionName,
+        collectionNameHash,
+        collectionIndex,
+        bindingName,
+        bindingNameHash,
+        bindingNameOverride,
+        bag
+    );
+
+    GlintBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
+    StackCountBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
+    return result;
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    MinecraftScreenControllerBindSingleHook,
+    ll::memory::HookPriority::Normal,
+    MinecraftScreenController,
+    &MinecraftScreenController::$bind,
+    bool,
+    std::string const& bindingName,
+    uint               bindingNameHash,
+    std::string const& bindingNameOverride,
+    UIPropertyBag&     bag
+) {
+    LocalPlayer*         localPlayer = nullptr;
+    ItemStackBase const* cursorStack = nullptr;
+
+    if (_isContainerScreen()) {
+        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+        if (containerScreen->mClientInstanceScreenModel) {
+            localPlayer = containerScreen->mClientInstanceScreenModel->getLocalPlayer();
+            if (localPlayer) {
+                auto const& uiItem =
+                    localPlayer->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
+                if (!uiItem.isNull() && uiItem.mCount > 0) {
+                    cursorStack = &uiItem;
+                } else {
+                    auto const& cursorTemplate = localPlayer->mCursorSelectedItemGroup->mItemTemplate.get();
+                    if (!cursorTemplate.isNull() && cursorTemplate.mCount > 0) {
+                        cursorStack = &cursorTemplate;
+                    }
+                }
+            }
+        }
+    }
+
+    std::optional<ActiveItemStackGuard> guard;
+    if (cursorStack && !cursorStack->isNull()) {
+        guard.emplace(cursorStack);
+    }
+
+    bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
+
+    GlintBindings::applyCursor(cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
+    StackCountBindings::applyCursor(localPlayer, cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
+    return result;
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    MinecraftScreenControllerBindCollectionHook,
+    ll::memory::HookPriority::Normal,
+    MinecraftScreenController,
+    &MinecraftScreenController::$bind,
+    bool,
+    std::string const& collectionName,
+    uint               collectionNameHash,
+    int                collectionIndex,
+    std::string const& bindingName,
+    uint               bindingNameHash,
+    std::string const& bindingNameOverride,
+    UIPropertyBag&     bag
+) {
+    std::optional<ActiveItemStackGuard> guard;
+
+    if (_isContainerScreen()) {
+        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+        auto const& item      = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
+        if (!item.isNull()) {
+            guard.emplace(&item);
+        }
+    }
+
+    bool const result = origin(
+        collectionName,
+        collectionNameHash,
+        collectionIndex,
+        bindingName,
+        bindingNameHash,
+        bindingNameOverride,
+        bag
+    );
+
+    if (_isContainerScreen()) {
+        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+        auto const& item      = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
+        StackCountBindings::applyCollection(&item, bindingName, bindingNameHash, bindingNameOverride, bag);
+    }
+
+    return result;
+}
+
+} // namespace companion

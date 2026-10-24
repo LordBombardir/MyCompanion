@@ -1,0 +1,95 @@
+#include "companion/component/behavior/Equippable/EquippableBehavior.h"
+#include "companion/component/behavior/Equippable/SlotUtils.h"
+#include "companion/component/types/EquippableComponent.h"
+
+#include <mc/deps/shared_types/legacy/LevelSoundEvent.h>
+#include <mc/sound/SoundEventIdentifier.h>
+#include <mc/world/actor/player/Player.h>
+#include <mc/world/containers/ContainerEnumName.h>
+#include <mc/world/item/ItemStack.h>
+#include <mc/world/item/enchanting/Enchant.h>
+#include <mc/world/item/enchanting/EnchantUtils.h>
+#include <mc/world/level/GameType.h>
+#include <mc/world/level/Level.h>
+
+namespace companion {
+
+// clang-format off
+void EquippableBehavior::playSoundEvent(Player& player, SoundEvent const& sound, Vec3 const& pos) {
+    auto const& id = sound.soundId;
+    if (std::holds_alternative<SharedTypes::Legacy::LevelSoundEvent>(id)) {
+        player.playPredictiveSynchronizedSound(std::get<SharedTypes::Legacy::LevelSoundEvent>(id), pos, -1, false);
+    } else if (std::holds_alternative<std::string>(id)) {
+        auto const& str = std::get<std::string>(id);
+        if (!str.empty()) {
+            player.playPredictiveSynchronizedSound(*reinterpret_cast<::SoundEventIdentifier const*>(&id), pos, -1, false);
+        }
+    }
+}
+// clang-format on
+
+EquipmentUseResult EquippableBehavior::tryEquip(ItemStack& item, Player& player, ItemStack& equipped) {
+    if (auto const eq = EquippableComponent::get(item)) {
+        if (eq->swappable) {
+            if (!eq->canBeEquippedBy(player)) {
+                return EquipmentUseResult::Blocked;
+            }
+
+            if (auto const armorSlot = toArmorSlot(eq->slot)) {
+                ItemStack const currentArmor = player.getArmor(*armorSlot);
+
+                if (!currentArmor.isNull() && currentArmor.mCount > 0) {
+                    if (currentArmor.mItem.get() == item.mItem.get() && currentArmor.matchesItem(item)) {
+                        return EquipmentUseResult::Blocked;
+                    }
+                }
+
+                bool const hasBinding = !currentArmor.isNull() && currentArmor.mCount > 0
+                                     && EnchantUtils::hasEnchant(Enchant::Type::CurseOfBinding, currentArmor);
+
+                if (!hasBinding || player.getPlayerGameType() == GameType::Creative) {
+                    ItemStack toEquip = item.clone();
+                    toEquip.mCount    = 1;
+
+                    if (item.mCount <= 1) {
+                        ItemStack swappedToHand = currentArmor.isNull() ? ItemStack::EMPTY_ITEM() : currentArmor;
+                        player.setArmor(*armorSlot, toEquip);
+                        item = swappedToHand;
+                    } else {
+                        if (player.getPlayerGameType() != GameType::Creative) {
+                            item.remove(1);
+                        }
+
+                        player.setArmor(*armorSlot, toEquip);
+                        if (!currentArmor.isNull() && currentArmor.mCount > 0) {
+                            ItemStack copy = currentArmor;
+                            if (!player.add(copy)) {
+                                if (!player.getLevel().isClientSide()) {
+                                    player.drop(copy, false);
+                                }
+                            }
+                        }
+                    }
+
+                    playSoundEvent(player, eq->equipSound, player.getPosition());
+
+                    equipped = toEquip;
+                    return EquipmentUseResult::Equipped;
+                }
+            }
+        }
+    }
+
+    return EquipmentUseResult::Unhandled;
+}
+
+bool EquippableBehavior::allowsContainerItem(ContainerEnumName name, ItemStackBase const& item, Player* player) {
+    if (name != ContainerEnumName::ArmorContainer && name != ContainerEnumName::OffhandContainer) return true;
+    if (!item.isNull() && item.mCount > 0) {
+        if (auto const eq = EquippableComponent::get(item)) return !player || eq->canBeEquippedBy(*player);
+    }
+
+    return true;
+}
+
+} // namespace companion

@@ -1,6 +1,6 @@
 #include "companion/core/Platform.h"
 
-#include "companion/hook/HeadBlockRenderHook.h"
+#include "companion/patch/Equippable/HeadBlockRenderPatch.h"
 
 namespace companion {
 
