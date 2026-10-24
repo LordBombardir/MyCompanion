@@ -7,6 +7,7 @@ namespace companion {
 class HookManager final {
 public:
     static ll::Expected<> initHooks();
+    static ll::Expected<> disableHooks();
 };
 
 } // namespace companion

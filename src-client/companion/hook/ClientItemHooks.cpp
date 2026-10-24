@@ -1,4 +1,5 @@
 #include "companion/component/types/EnchantmentGlintOverrideComponent.h"
+#include "companion/component/types/MaxStackSizeComponent.h"
 #include "companion/component/types/TooltipDisplayComponent.h"
 #include "companion/component/types/UseCooldownComponent.h"
 #include "companion/hook/ActiveItemStackGuard.h"
@@ -16,6 +17,7 @@
 #include <mc/client/gui/screens/ScreenController.h>
 #include <mc/client/gui/screens/controllers/ContainerScreenController.h>
 #include <mc/client/gui/screens/controllers/HudScreenController.h>
+#include <mc/client/gui/screens/controllers/MinecraftScreenController.h>
 #include <mc/client/gui/screens/models/ClientInstanceModel.h>
 #include <mc/client/gui/screens/models/ClientInstanceScreenModel.h>
 #include <mc/client/gui/screens/models/MinecraftScreenModel.h>
@@ -24,16 +26,59 @@
 #include <mc/deps/json/Value.h>
 #include <mc/world/actor/player/Inventory.h>
 #include <mc/world/actor/player/PlayerUISlot.h>
+#include <mc/world/containers/SlotData.h>
+#include <mc/world/containers/controllers/AutoPlaceItem.h>
+#include <mc/world/containers/controllers/AutoPlaceResult.h>
+#include <mc/world/containers/controllers/ItemTakeType.h>
+#include <mc/world/containers/controllers/ItemTransferAmount.h>
+#include <mc/world/containers/managers/controllers/ContainerManagerController.h>
 #include <mc/world/containers/managers/controllers/HudContainerManagerController.h>
+#include <mc/world/containers/managers/controllers/ItemSpecialLocation.h>
+#include <mc/world/containers/managers/controllers/ItemTransferType.h>
+#include <mc/world/containers/managers/controllers/SelectedSlotInfo.h>
 #include <mc/world/item/ItemGroup.h>
+#include <mc/world/item/ItemInstance.h>
+#include <mc/world/item/ItemStack.h>
 #include <mc/world/item/ItemStackBase.h>
 
+#include <algorithm>
+#include <cstring>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 
+ItemTransferAmount::ItemTransferAmount() { std::memset(static_cast<void*>(this), 0, sizeof(ItemTransferAmount)); }
+
+ItemTransferAmount::ItemTransferAmount(ItemTransferAmount const& other) {
+    std::memcpy(static_cast<void*>(this), static_cast<void const*>(&other), sizeof(ItemTransferAmount));
+}
+
+ItemTransferAmount& ItemTransferAmount::operator=(ItemTransferAmount const& other) {
+    if (this != &other) {
+        std::memcpy(static_cast<void*>(this), static_cast<void const*>(&other), sizeof(ItemTransferAmount));
+    }
+    return *this;
+}
+
 namespace companion {
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ItemGroupCtorHook,
+    ll::memory::HookPriority::Normal,
+    ItemGroup,
+    &ItemGroup::$ctor,
+    void*,
+    ItemInstance const& item,
+    int                 count
+) {
+    ActiveItemStackGuard const guard(&item);
+    auto*                      result = origin(item, count);
+    if (auto const size = MaxStackSizeComponent::get(item)) {
+        mStackSize = std::clamp(count, 0, std::clamp(*size, 1, 99));
+    }
+    return result;
+}
 
 namespace {
 
@@ -147,14 +192,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     std::optional<ActiveItemStackGuard> guard;
 
-    if (stack && !stack->isNull()
-        && (bindingNameHash == StringHash("#item_durability_total_amount")
-            || bindingNameHash == StringHash("#item_durability_current_amount")
-            || bindingNameHash == StringHash("#item_durability_visible")
-            || bindingName == "#item_durability_total_amount" || bindingName == "#item_durability_current_amount"
-            || bindingName == "#item_durability_visible" || bindingNameOverride == "#item_durability_total_amount"
-            || bindingNameOverride == "#item_durability_current_amount"
-            || bindingNameOverride == "#item_durability_visible")) {
+    if (stack && !stack->isNull()) {
         guard.emplace(stack);
     }
 
@@ -189,34 +227,52 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         }
     }
 
+    if (bindingNameHash == StringHash("#inventory_stack_count")
+        || bindingNameHash == 0x3de8e445u
+        || bindingNameHash == StringHash("#item_stack_count")
+        || bindingNameHash == 0xd65cac6eu
+        || bindingName == "#inventory_stack_count" || bindingName == "#item_stack_count"
+        || bindingNameOverride == "#inventory_stack_count" || bindingNameOverride == "#item_stack_count") {
+        std::string const& prop = !bindingNameOverride.empty() ? bindingNameOverride : bindingName;
+        if (bag.mJsonValue->isObject()) {
+            if (stack && !stack->isNull() && stack->mCount > 1) {
+                (*bag.mJsonValue)[prop] = std::to_string(static_cast<int>(stack->mCount));
+            } else {
+                (*bag.mJsonValue)[prop] = "";
+            }
+        }
+    }
+
     return result;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
-    ScreenControllerBindSingleHook,
+    MinecraftScreenControllerBindSingleHook,
     ll::memory::HookPriority::Normal,
-    ScreenController,
-    &ScreenController::$bind,
+    MinecraftScreenController,
+    &MinecraftScreenController::$bind,
     bool,
     std::string const& bindingName,
     uint               bindingNameHash,
     std::string const& bindingNameOverride,
     UIPropertyBag&     bag
 ) {
+    LocalPlayer*         localPlayer = nullptr;
     ItemStackBase const* cursorStack = nullptr;
 
     if (_isContainerScreen()) {
-        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<ScreenController*>(this));
+        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
         if (containerScreen->mClientInstanceScreenModel) {
-            if (auto* player = containerScreen->mClientInstanceScreenModel->getLocalPlayer()) {
-                auto const& cursorTemplate = player->mCursorSelectedItemGroup->mItemTemplate.get();
-                if (!cursorTemplate.isNull() && cursorTemplate.mCount > 0) {
-                    cursorStack = &cursorTemplate;
+            localPlayer = containerScreen->mClientInstanceScreenModel->getLocalPlayer();
+            if (localPlayer) {
+                auto const& uiItem =
+                    localPlayer->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
+                if (!uiItem.isNull() && uiItem.mCount > 0) {
+                    cursorStack = &uiItem;
                 } else {
-                    auto const& uiItem =
-                        player->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
-                    if (!uiItem.isNull() && uiItem.mCount > 0) {
-                        cursorStack = &uiItem;
+                    auto const& cursorTemplate = localPlayer->mCursorSelectedItemGroup->mItemTemplate.get();
+                    if (!cursorTemplate.isNull() && cursorTemplate.mCount > 0) {
+                        cursorStack = &cursorTemplate;
                     }
                 }
             }
@@ -225,26 +281,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     std::optional<ActiveItemStackGuard> guard;
     if (cursorStack && !cursorStack->isNull()) {
-        if (bindingNameHash == StringHash("#selected_item_durability_visible")
-            || bindingNameHash == StringHash("#selected_item_durability_total_amount")
-            || bindingNameHash == StringHash("#selected_item_durability_current_amount")
-            || bindingNameHash == StringHash("#inventory_selected_item")
-            || bindingNameHash == StringHash("#item_durability_total_amount")
-            || bindingNameHash == StringHash("#item_durability_current_amount")
-            || bindingNameHash == StringHash("#item_durability_visible")
-            || bindingName == "#selected_item_durability_visible"
-            || bindingName == "#selected_item_durability_total_amount"
-            || bindingName == "#selected_item_durability_current_amount" || bindingName == "#inventory_selected_item"
-            || bindingName == "#item_durability_visible" || bindingName == "#item_durability_total_amount"
-            || bindingName == "#item_durability_current_amount"
-            || bindingNameOverride == "#selected_item_durability_visible"
-            || bindingNameOverride == "#selected_item_durability_total_amount"
-            || bindingNameOverride == "#selected_item_durability_current_amount"
-            || bindingNameOverride == "#inventory_selected_item" || bindingNameOverride == "#item_durability_visible"
-            || bindingNameOverride == "#item_durability_total_amount"
-            || bindingNameOverride == "#item_durability_current_amount") {
-            guard.emplace(cursorStack);
-        }
+        guard.emplace(cursorStack);
     }
 
     bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
@@ -276,14 +313,44 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         }
     }
 
+    if (bindingNameHash == StringHash("#inventory_selected_item_stack_count")
+        || bindingNameHash == 0x57c18d4fu
+        || bindingName == "#inventory_selected_item_stack_count"
+        || bindingNameOverride == "#inventory_selected_item_stack_count") {
+        int cursorCount = 0;
+        if (localPlayer) {
+            if (localPlayer->mCursorSelectedItemGroup->mStackSize.get().has_value()) {
+                cursorCount = *localPlayer->mCursorSelectedItemGroup->mStackSize.get();
+            } else {
+                auto const& uiItem =
+                    localPlayer->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
+                if (!uiItem.isNull()) {
+                    cursorCount = static_cast<int>(uiItem.mCount);
+                }
+            }
+        }
+        if (cursorCount <= 0 && cursorStack && !cursorStack->isNull()) {
+            cursorCount = static_cast<int>(cursorStack->mCount);
+        }
+
+        std::string const& prop = !bindingNameOverride.empty() ? bindingNameOverride : bindingName;
+        if (bag.mJsonValue->isObject()) {
+            if (cursorCount > 1) {
+                (*bag.mJsonValue)[prop] = std::to_string(cursorCount);
+            } else {
+                (*bag.mJsonValue)[prop] = "";
+            }
+        }
+    }
+
     return result;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
-    ScreenControllerBindCollectionHook,
+    MinecraftScreenControllerBindCollectionHook,
     ll::memory::HookPriority::Normal,
-    ScreenController,
-    &ScreenController::$bind,
+    MinecraftScreenController,
+    &MinecraftScreenController::$bind,
     bool,
     std::string const& collectionName,
     uint               collectionNameHash,
@@ -295,24 +362,15 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 ) {
     std::optional<ActiveItemStackGuard> guard;
 
-    if (bindingNameHash == StringHash("#item_durability_total_amount")
-        || bindingNameHash == StringHash("#item_durability_current_amount")
-        || bindingNameHash == StringHash("#item_durability_visible") || bindingName == "#item_durability_total_amount"
-        || bindingName == "#item_durability_current_amount" || bindingName == "#item_durability_visible"
-        || bindingNameOverride == "#item_durability_total_amount"
-        || bindingNameOverride == "#item_durability_current_amount"
-        || bindingNameOverride == "#item_durability_visible") {
-        if (_isContainerScreen()) {
-            auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<ScreenController*>(this));
-
-            auto const& item = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
-            if (!item.isNull()) {
-                guard.emplace(&item);
-            }
+    if (_isContainerScreen()) {
+        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+        auto const& item      = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
+        if (!item.isNull()) {
+            guard.emplace(&item);
         }
     }
 
-    return origin(
+    bool const result = origin(
         collectionName,
         collectionNameHash,
         collectionIndex,
@@ -321,6 +379,29 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         bindingNameOverride,
         bag
     );
+
+    if (bindingNameHash == StringHash("#inventory_stack_count")
+        || bindingNameHash == 0x3de8e445u
+        || bindingNameHash == StringHash("#item_stack_count")
+        || bindingNameHash == 0xd65cac6eu
+        || bindingName == "#inventory_stack_count" || bindingName == "#item_stack_count"
+        || bindingNameOverride == "#inventory_stack_count" || bindingNameOverride == "#item_stack_count") {
+        if (_isContainerScreen()) {
+            auto* containerScreen =
+                static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+            auto const&        item = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
+            std::string const& prop = !bindingNameOverride.empty() ? bindingNameOverride : bindingName;
+            if (bag.mJsonValue->isObject()) {
+                if (!item.isNull() && item.mCount > 1) {
+                    (*bag.mJsonValue)[prop] = std::to_string(static_cast<int>(item.mCount));
+                } else {
+                    (*bag.mJsonValue)[prop] = "";
+                }
+            }
+        }
+    }
+
+    return result;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -429,6 +510,247 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     return origin(player, type);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandleTakeAllHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handleTakeAll,
+    bool,
+    ::SlotData const& dstSlot,
+    ::SlotData const& srcSlot
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(srcSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    } else {
+        auto const& dstItem = _getItem(dstSlot, true);
+        if (!dstItem.isNull() && dstItem.mCount > 0) {
+            targetItem = dstItem;
+        }
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(dstSlot, srcSlot);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerTransferHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::_transfer,
+    bool,
+    ItemTransferType   transferType,
+    SlotData const&    dstSlot,
+    SlotData const&    srcSlot,
+    ItemTransferAmount transferAmount,
+    bool               allowSwap,
+    bool               allowVisualOnlySameItemSwap
+) {
+    ItemStack const            stack = _getItem(srcSlot, true);
+    ActiveItemStackGuard const guard(!stack.isNull() ? &stack : nullptr);
+    return origin(transferType, dstSlot, srcSlot, transferAmount, allowSwap, allowVisualOnlySameItemSwap);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerTransferSpecialHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::_transferSpecial,
+    bool,
+    SlotData const&     srcSlot,
+    ItemTransferAmount  transferAmount,
+    ItemSpecialLocation location
+) {
+    ItemStack const            stack = _getItem(srcSlot, true);
+    ActiveItemStackGuard const guard(!stack.isNull() ? &stack : nullptr);
+    return origin(srcSlot, transferAmount, location);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandlePlaceAllHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handlePlaceAll,
+    bool,
+    ::SelectedSlotInfo const& selected,
+    ::SlotData const&         dstSlot
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(selected.mSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    } else {
+        auto const& dstItem = _getItem(dstSlot, true);
+        if (!dstItem.isNull() && dstItem.mCount > 0) {
+            targetItem = dstItem;
+        }
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(selected, dstSlot);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandleTakeAmountHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handleTakeAmount,
+    bool,
+    ::SlotData const& dstSlot,
+    int               amount,
+    ::SlotData const& srcSlot
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(srcSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    } else {
+        auto const& dstItem = _getItem(dstSlot, true);
+        if (!dstItem.isNull() && dstItem.mCount > 0) {
+            targetItem = dstItem;
+        }
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(dstSlot, amount, srcSlot);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandleTakeHalfHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handleTakeHalf,
+    bool,
+    ::SlotData const& dstSlot,
+    ::SlotData const& srcSlot
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(srcSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    } else {
+        auto const& dstItem = _getItem(dstSlot, true);
+        if (!dstItem.isNull() && dstItem.mCount > 0) {
+            targetItem = dstItem;
+        }
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(dstSlot, srcSlot);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandlePlaceOneHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handlePlaceOne,
+    bool,
+    ::SlotData const& srcSlot,
+    ::SlotData const& dstSlot
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(srcSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    } else {
+        auto const& dstItem = _getItem(dstSlot, true);
+        if (!dstItem.isNull() && dstItem.mCount > 0) {
+            targetItem = dstItem;
+        }
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(srcSlot, dstSlot);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandlePlaceAmountHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handlePlaceAmount,
+    bool,
+    ::SlotData const& srcSlot,
+    int               amount,
+    ::SlotData const& dstSlot
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(srcSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    } else {
+        auto const& dstItem = _getItem(dstSlot, true);
+        if (!dstItem.isNull() && dstItem.mCount > 0) {
+            targetItem = dstItem;
+        }
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(srcSlot, amount, dstSlot);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandleCoalesceHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handleCoalesce,
+    bool,
+    ::SlotData const&                   dstSlot,
+    ::std::vector<::std::string> const& coalesceOrder,
+    ::std::string const&                coalesceSrc
+) {
+    ItemStack targetItem;
+    auto const& dstItem = _getItem(dstSlot, true);
+    if (!dstItem.isNull() && dstItem.mCount > 0) {
+        targetItem = dstItem;
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(dstSlot, coalesceOrder, coalesceSrc);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandleAutoPlaceHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handleAutoPlace,
+    int,
+    ::SlotData const&                     srcSlot,
+    int                                   amount,
+    ::std::vector<::AutoPlaceItem> const& autoPlaceOrder,
+    ::std::vector<::AutoPlaceResult>&     destinations
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(srcSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(srcSlot, amount, autoPlaceOrder, destinations);
+}
+
+LL_AUTO_TYPE_INSTANCE_HOOK(
+    ContainerManagerControllerHandleAutoPlaceStackHook,
+    ll::memory::HookPriority::Normal,
+    ContainerManagerController,
+    &ContainerManagerController::$handleAutoPlaceStack,
+    int,
+    ::SlotData const&                     srcSlot,
+    ::ItemTakeType                        takeType,
+    ::std::vector<::AutoPlaceItem> const& autoPlaceOrder,
+    ::std::vector<::AutoPlaceResult>&     destinations
+) {
+    ItemStack targetItem;
+    auto const& srcItem = _getItem(srcSlot, true);
+    if (!srcItem.isNull() && srcItem.mCount > 0) {
+        targetItem = srcItem;
+    }
+
+    ActiveItemStackGuard const guard(!targetItem.isNull() ? &targetItem : nullptr);
+    return origin(srcSlot, takeType, autoPlaceOrder, destinations);
 }
 
 } // namespace companion

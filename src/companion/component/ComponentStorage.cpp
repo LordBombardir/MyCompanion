@@ -32,14 +32,30 @@ CompoundTag const* ComponentStorage::getAll(ItemStackBase const& stack) {
 
 CompoundTagVariant const* ComponentStorage::get(ItemStackBase const& stack, std::string_view id) {
     auto const normalized = ComponentRegistry::normalizeId(id);
-
-    auto const* all = getAll(stack);
-    if (!normalized || !all) {
+    if (!normalized) {
         return nullptr;
     }
 
-    auto const it = all->mTags.find(*normalized);
-    return it == all->mTags.end() ? nullptr : &it->second;
+    if (auto const* all = getAll(stack)) {
+        auto const it = all->mTags.find(*normalized);
+        if (it != all->mTags.end()) {
+            return &it->second;
+        }
+    }
+
+    if (stack.mUserData) {
+        auto const it = stack.mUserData->mTags.find(*normalized);
+        if (it != stack.mUserData->mTags.end()) {
+            return &it->second;
+        }
+        std::string const mcKey = "minecraft:" + std::string(*normalized);
+        auto const        mcIt  = stack.mUserData->mTags.find(mcKey);
+        if (mcIt != stack.mUserData->mTags.end()) {
+            return &mcIt->second;
+        }
+    }
+
+    return nullptr;
 }
 
 void ComponentStorage::set(ItemStackBase& stack, std::string_view id, CompoundTagVariant value) {

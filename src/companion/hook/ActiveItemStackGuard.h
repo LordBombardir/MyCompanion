@@ -8,7 +8,12 @@ inline thread_local ItemStackBase const* gActiveItemStack = nullptr;
 
 struct ActiveItemStackGuard {
     ItemStackBase const* mOld{nullptr};
-    explicit ActiveItemStackGuard(ItemStackBase const* stack) : mOld(gActiveItemStack) { gActiveItemStack = stack; }
+    explicit ActiveItemStackGuard(ItemStackBase const* stack) : mOld(gActiveItemStack) {
+        if (stack != nullptr) {
+            gActiveItemStack = stack;
+        }
+    }
+
     ~ActiveItemStackGuard() { gActiveItemStack = mOld; }
 
     ActiveItemStackGuard(ActiveItemStackGuard const&)            = delete;

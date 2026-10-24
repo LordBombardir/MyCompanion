@@ -22,6 +22,13 @@ ll::Expected<> MainManager::initModWhileLoading([[maybe_unused]] ll::mod::Native
 
 ll::Expected<> MainManager::initModWhileEnabling([[maybe_unused]] ll::mod::NativeMod& mod) { return {}; }
 
-ll::Expected<> MainManager::disableMod() { return disablePlatform(); }
+ll::Expected<> MainManager::disableMod() {
+    auto res1 = HookManager::disableHooks();
+    auto res2 = disablePlatform();
+    if (!res1) {
+        return res1;
+    }
+    return res2;
+}
 
 } // namespace companion
