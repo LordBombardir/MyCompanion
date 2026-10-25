@@ -3,6 +3,7 @@
 #include "companion/component/util/Identifier.h"
 #include "companion/component/util/NbtUtils.h"
 
+#include <cmath>
 #include <fmt/format.h>
 
 namespace companion {
@@ -29,8 +30,8 @@ ll::Expected<CompoundTagVariant> UseCooldownComponent::normalize(CompoundTagVari
         return ll::forwardError(secondsValue.error());
     }
 
-    if (!(*secondsValue > 0.0f)) {
-        return ll::makeStringError("seconds: must be positive");
+    if (!std::isfinite(*secondsValue) || !(*secondsValue > 0.0f)) {
+        return ll::makeStringError("seconds: must be finite and positive");
     }
 
     CompoundTagVariant result = CompoundTagVariant::object();
@@ -65,7 +66,7 @@ std::optional<UseCooldown> UseCooldownComponent::get(ItemStackBase const& stack)
     }
 
     auto const secondsValue = nbt::asNumber(*seconds);
-    if (!secondsValue) {
+    if (!secondsValue || !std::isfinite(*secondsValue) || *secondsValue <= 0.0) {
         return std::nullopt;
     }
 

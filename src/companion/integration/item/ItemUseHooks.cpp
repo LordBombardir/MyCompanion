@@ -32,12 +32,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         break;
     }
 
-    UseCooldownBehavior const cooldown(item);
-
-    auto& result = origin(item, player, handSlot);
-
-    cooldown.start(player);
-    return result;
+    return origin(item, player, handSlot);
 }
 
 } // namespace companion

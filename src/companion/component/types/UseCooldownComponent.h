@@ -26,6 +26,9 @@ struct UseCooldown {
  *   Cooldown duration in seconds (must be a positive non-zero value).
  * - `cooldown_group` (string, optional):
  *   Resource location identifier of the cooldown group. If omitted, defaults to the item's own type identifier.
+ *   All items carrying this group share one timer per player. The item being used supplies its duration;
+ *   other items in the group are blocked for that duration, even if their own seconds value differs.
+ *   An omitted namespace means `minecraft:`. Separate groups have independent timers.
  *
  * ### Unsupported parameters:
  * - None. All features of this component are fully supported.
@@ -34,6 +37,8 @@ struct UseCooldown {
  * @code
  * /give @s ender_pearl[use_cooldown={seconds:1.0f}]
  * /give @s chorus_fruit[use_cooldown={seconds:5.0f,cooldown_group:"minecraft:chorus_fruit"}]
+ * /give @s ender_pearl[use_cooldown={seconds:16.0f,cooldown_group:"companion:throwables"}] 2
+ * /give @s snowball[use_cooldown={seconds:5.0f,cooldown_group:"companion:throwables"}] 2
  * @endcode
  */
 class UseCooldownComponent final : public ItemComponent {

@@ -8,13 +8,16 @@ class Player;
 
 namespace companion {
 
-// Snapshot before Item::use can consume or replace the item.
+// Snapshot before virtual item use can consume or replace the stack.
 class UseCooldownBehavior final {
 public:
     explicit UseCooldownBehavior(ItemStackBase const& stack);
 
-    bool isBlocked(Player& player) const;
-    void start(Player& player) const;
+    bool                hasCooldown() const;
+    HashedString const& getCategory() const;
+    int                 getDurationTicks() const;
+    bool                isBlocked(Player& player) const;
+    void                start(Player& player, bool updateClient = true) const;
 
 private:
     std::optional<UseCooldown> mCooldown;
