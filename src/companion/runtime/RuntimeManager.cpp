@@ -1,6 +1,12 @@
 #include "companion/runtime/RuntimeManager.h"
+
 #include "companion/component/behavior/Glider/GliderHooks.h"
 #include "companion/component/behavior/MaxStackSize/MaxStackSizeRuntime.h"
+#include "companion/component/behavior/Profile/ProfileRuntime.h"
+
+#ifdef LL_PLAT_C
+#include "companion/component/behavior/Profile/DisplayRenderHook.h"
+#endif
 
 #include <array>
 #include <cstddef>
@@ -14,10 +20,15 @@ struct RuntimeModule {
     void (*mDisable)();
 };
 
-// Exported hooks use LL_AUTO_* registration; only signature hooks and patches need this lifecycle.
+// Exported hooks use LL_AUTO_* registration. Stateful services, signature hooks
+// and patches have an explicit lifecycle with rollback in reverse order.
 constexpr std::array kModules = {
-    RuntimeModule{registerGliderHook,        unregisterGliderHook      },
-    RuntimeModule{enableMaxStackSizeRuntime, disableMaxStackSizeRuntime},
+    RuntimeModule{enableProfileRuntime,             disableProfileRuntime             },
+#ifdef LL_PLAT_C
+    RuntimeModule{registerProfileDisplayRenderHook, unregisterProfileDisplayRenderHook},
+#endif
+    RuntimeModule{registerGliderHook,               unregisterGliderHook              },
+    RuntimeModule{enableMaxStackSizeRuntime,        disableMaxStackSizeRuntime        },
 };
 std::size_t sEnabledModules = 0;
 

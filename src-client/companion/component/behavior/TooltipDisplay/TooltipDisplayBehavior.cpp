@@ -1,13 +1,9 @@
-#include "companion/component/types/TooltipDisplayComponent.h"
-#include "companion/runtime/context/ActiveItemStackGuard.h"
+#include "companion/component/behavior/TooltipDisplay/TooltipDisplayBehavior.h"
 
-#include <ll/api/memory/Hook.h>
-#include <mc/client/gui/screens/models/ClientInstanceModel.h>
-#include <mc/safety/RedactableString.h>
+#include "companion/component/types/TooltipDisplayComponent.h"
+
 #include <mc/world/item/ItemStackBase.h>
-#include <mc/world/level/Level.h>
 #include <sstream>
-#include <string>
 #include <vector>
 
 namespace companion {
@@ -27,6 +23,7 @@ std::string filterHoverText(std::string const& text, ItemStackBase const& item, 
         if (name.starts_with("minecraft:")) {
             name.remove_prefix(10);
         }
+
         if (name == "unbreakable") {
             hideUnbreakable = true;
         } else if (name == "lore") {
@@ -74,44 +71,14 @@ std::string filterHoverText(std::string const& text, ItemStackBase const& item, 
 
 } // namespace
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    ClientInstanceModelGetFormattedHoverTextHook,
-    ll::memory::HookPriority::Normal,
-    ClientInstanceModel,
-    &ClientInstanceModel::$getFormattedHoverText,
-    std::string,
-    ItemStackBase const& item,
-    bool const           showCategory
-) {
-    if (auto const tooltip = TooltipDisplayComponent::get(item)) {
-        if (tooltip->hideTooltip) {
-            return "";
-        }
-
-        auto text = origin(item, showCategory);
-        return filterHoverText(text, item, *tooltip);
-    }
-
-    return origin(item, showCategory);
+bool TooltipDisplayBehavior::hidesTooltip(ItemStackBase const& stack) {
+    auto config = TooltipDisplayComponent::get(stack);
+    return config && config->hideTooltip;
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    ItemStackBaseGetFormattedHovertextHook,
-    ll::memory::HookPriority::Normal,
-    ItemStackBase,
-    &ItemStackBase::getFormattedHovertext,
-    Bedrock::Safety::RedactableString,
-    Level& level,
-    bool   showCategory
-) {
-    if (auto const tooltip = TooltipDisplayComponent::get(*this)) {
-        if (tooltip->hideTooltip) {
-            return Bedrock::Safety::RedactableString("");
-        }
-    }
-
-    ActiveItemStackGuard const guard(this);
-    return origin(level, showCategory);
+std::string TooltipDisplayBehavior::filterText(std::string const& text, ItemStackBase const& stack) {
+    auto config = TooltipDisplayComponent::get(stack);
+    return config ? filterHoverText(text, stack, *config) : text;
 }
 
 } // namespace companion

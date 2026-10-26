@@ -9,6 +9,7 @@
 #include "companion/component/types/LoreComponent.h"
 #include "companion/component/types/MaxDamageComponent.h"
 #include "companion/component/types/MaxStackSizeComponent.h"
+#include "companion/component/types/ProfileComponent.h"
 #include "companion/component/types/RarityComponent.h"
 #include "companion/component/types/RepairCostComponent.h"
 #include "companion/component/types/TooltipDisplayComponent.h"
@@ -39,6 +40,7 @@ void ComponentRegistry::registerBuiltins() {
     add<TooltipDisplayComponent>();
     add<GliderComponent>();
     add<EquippableComponent>();
+    add<ProfileComponent>();
 
     // Stored in vanilla item data.
     add<CustomNameComponent>();

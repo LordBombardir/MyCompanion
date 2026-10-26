@@ -1,13 +1,48 @@
 #include "companion/component/behavior/EnchantmentGlintOverride/GlintBindings.h"
+
 #include "companion/component/types/EnchantmentGlintOverrideComponent.h"
 
 #include <mc/client/gui/controls/UIPropertyBag.h>
+#include <mc/client/gui/controls/renderers/InventoryItemRenderer.h>
+#include <mc/client/gui/screens/ItemRendererData.h>
 #include <mc/deps/core/string/StringHash.h>
+#include <mc/deps/core/utility/PropertyBag.h>
 #include <mc/deps/json/Value.h>
 #include <mc/world/item/ItemStackBase.h>
 #include <string>
 
 namespace companion {
+
+void GlintBindings::updateRenderer(InventoryItemRenderer& renderer, PropertyBag const* bag) {
+    if (!bag) {
+        return;
+    }
+
+    auto const& json = bag->mJsonValue.get();
+
+    std::optional<bool> glint;
+    if (json.isMember("#companion_glint")) {
+        glint = json["#companion_glint"].asBool(false);
+    } else if (json.isMember("#banner_colors")) {
+        auto const colors = json["#banner_colors"].asString("");
+        if (colors == "companion:no_glint") {
+            glint = false;
+        } else if (colors == "companion:glint") {
+            glint = true;
+        }
+    }
+
+    if (glint) {
+        renderer.mIsEnchanted = *glint;
+    }
+}
+
+void GlintBindings::setRendererData(ItemRendererData& data, ItemStackBase const& stack) {
+    if (auto glint = EnchantmentGlintOverrideComponent::get(stack)) {
+        data.itemIdAux    = *glint ? (data.itemIdAux | 0x8000) : (data.itemIdAux & ~0x8000);
+        data.bannerColors = *glint ? "companion:glint" : "companion:no_glint";
+    }
+}
 
 void GlintBindings::applyCollection(
     ItemStackBase const* stack,

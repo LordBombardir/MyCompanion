@@ -5,11 +5,18 @@
 class ItemStackBase;
 class LocalPlayer;
 class UIPropertyBag;
+class InventoryItemRenderer;
+class PropertyBag;
+struct ItemRendererData;
 
 namespace companion {
 
 class GlintBindings final {
 public:
+    static void updateRenderer(InventoryItemRenderer& renderer, PropertyBag const* bag);
+
+    static void setRendererData(ItemRendererData& data, ItemStackBase const& stack);
+
     static void applyCollection(
         ItemStackBase const* stack,
         std::string const&   bindingName,

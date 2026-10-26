@@ -1,5 +1,5 @@
-#include "companion/component/types/ItemNameComponent.h"
-#include "companion/component/util/TextFormatter.h"
+#include "companion/component/behavior/ItemName/ItemNameBehavior.h"
+#include "companion/component/behavior/Profile/ProfileBehavior.h"
 
 #include <ll/api/memory/Hook.h>
 #include <mc/safety/RedactableString.h>
@@ -17,8 +17,12 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     std::string,
     ItemStackBase const& stack
 ) {
-    if (auto const* nameTag = ItemNameComponent::get(stack)) {
-        return TextFormatter::toLegacy(*nameTag);
+    if (auto name = ItemNameBehavior::getName(stack)) {
+        return *name;
+    }
+
+    if (auto name = ProfileBehavior::getHeadName(stack)) {
+        return *name;
     }
 
     return origin(stack);
@@ -32,8 +36,12 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     Bedrock::Safety::RedactableString const,
     ItemStackBase const& stack
 ) {
-    if (auto const* nameTag = ItemNameComponent::get(stack)) {
-        return Bedrock::Safety::RedactableString(TextFormatter::toLegacy(*nameTag));
+    if (auto name = ItemNameBehavior::getName(stack)) {
+        return Bedrock::Safety::RedactableString(*name);
+    }
+
+    if (auto name = ProfileBehavior::getHeadName(stack)) {
+        return Bedrock::Safety::RedactableString(*name);
     }
 
     return origin(stack);

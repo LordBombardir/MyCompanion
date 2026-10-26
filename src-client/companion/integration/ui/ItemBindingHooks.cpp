@@ -1,5 +1,6 @@
 #include "companion/component/behavior/EnchantmentGlintOverride/GlintBindings.h"
 #include "companion/component/behavior/MaxStackSize/StackCountBindings.h"
+#include "companion/component/behavior/Profile/ProfileBindings.h"
 #include "companion/runtime/context/ActiveItemStackGuard.h"
 
 #include <ll/api/memory/Hook.h>
@@ -10,6 +11,7 @@
 #include <mc/client/gui/screens/models/ClientInstanceScreenModel.h>
 #include <mc/client/gui/screens/models/MinecraftScreenModel.h>
 #include <mc/client/player/LocalPlayer.h>
+#include <mc/deps/core/string/StringHash.h>
 #include <mc/deps/json/Value.h>
 #include <mc/world/SimpleContainer.h>
 #include <mc/world/actor/player/Inventory.h>
@@ -68,7 +70,9 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     GlintBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
     StackCountBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
-    return result;
+
+    bool const profileChanged = ProfileBindings::applyToRenderer(stack, bag);
+    return result || profileChanged;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -113,7 +117,15 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     GlintBindings::applyCursor(cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
     StackCountBindings::applyCursor(localPlayer, cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
-    return result;
+
+    bool profileChanged = false;
+    if (bindingNameHash == StringHash("#inventory_selected_item") || bindingName == "#inventory_selected_item"
+        || bindingNameHash == StringHash("#inventory_selected_banner_patterns")
+        || bindingName == "#inventory_selected_banner_patterns") {
+        profileChanged = ProfileBindings::applyToRenderer(cursorStack, bag);
+    }
+
+    return result || profileChanged;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -152,8 +164,12 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     if (_isContainerScreen()) {
         auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
-        auto const& item      = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
+
+        auto const& item = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
         StackCountBindings::applyCollection(&item, bindingName, bindingNameHash, bindingNameOverride, bag);
+
+        bool const profileChanged = ProfileBindings::applyToRenderer(&item, bag);
+        return result || profileChanged;
     }
 
     return result;
