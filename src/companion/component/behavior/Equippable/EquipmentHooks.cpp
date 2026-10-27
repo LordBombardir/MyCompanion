@@ -1,3 +1,4 @@
+#include "companion/component/behavior/Equippable/EquipmentAccess.h"
 #include "companion/component/behavior/Equippable/EquippableBehavior.h"
 #include "companion/component/behavior/Equippable/SlotUtils.h"
 #include "companion/component/types/EquippableComponent.h"
@@ -211,13 +212,23 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     if (!inHand.isNull() && inHand.mCount > 0) {
         if (auto const eq = EquippableComponent::get(inHand)) {
             if (eq->equipOnInteract && eq->canBeEquippedBy(actor)) {
-                if (auto const armorSlot = toArmorSlot(eq->slot)) {
-                    ItemStack const& currentArmor = actor.getArmor(*armorSlot);
-                    if (currentArmor.isNull() || currentArmor.mCount == 0) {
+                if (auto const* current = EquipmentAccess::getItem(actor, eq->slot)) {
+                    ItemStack const& currentEquipment = *current;
+                    if (currentEquipment.isNull() || currentEquipment.mCount == 0) {
+                        if (eq->slot == SharedTypes::Legacy::EquipmentSlot::Saddle && getLevel().isClientSide()) {
+                            // Send the interaction to the server without executing entity events in prediction.
+                            InteractionResult result{};
+                            result.mSuccess = true;
+                            result.mSwing   = true;
+                            return result;
+                        }
+
                         ItemStack toEquip = inHand.clone();
 
                         toEquip.mCount = 1;
-                        actor.setArmor(*armorSlot, toEquip);
+                        if (!EquipmentAccess::setItem(actor, eq->slot, toEquip)) {
+                            return origin(actor, location);
+                        }
 
                         if (getPlayerGameType() != GameType::Creative) {
                             ItemStack handCopy = inHand;

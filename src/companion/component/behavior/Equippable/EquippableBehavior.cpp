@@ -1,5 +1,6 @@
 #include "companion/component/behavior/Equippable/EquippableBehavior.h"
-#include "companion/component/behavior/Equippable/SlotUtils.h"
+
+#include "companion/component/behavior/Equippable/EquipmentAccess.h"
 #include "companion/component/types/EquippableComponent.h"
 
 #include <mc/deps/shared_types/legacy/LevelSoundEvent.h>
@@ -16,7 +17,7 @@ namespace companion {
 
 // clang-format off
 void EquippableBehavior::playSoundEvent(Player& player, SoundEvent const& sound, Vec3 const& pos) {
-    auto const& id = sound.soundId;
+    auto const& id = sound.mSoundId;
     if (std::holds_alternative<SharedTypes::Legacy::LevelSoundEvent>(id)) {
         player.playPredictiveSynchronizedSound(std::get<SharedTypes::Legacy::LevelSoundEvent>(id), pos, -1, false);
     } else if (std::holds_alternative<std::string>(id)) {
@@ -35,34 +36,41 @@ EquipmentUseResult EquippableBehavior::tryEquip(ItemStack& item, Player& player,
                 return EquipmentUseResult::Blocked;
             }
 
-            if (auto const armorSlot = toArmorSlot(eq->slot)) {
-                ItemStack const currentArmor = player.getArmor(*armorSlot);
+            if (auto const* current = EquipmentAccess::getItem(player, eq->slot)) {
+                ItemStack const currentEquipment = *current;
 
-                if (!currentArmor.isNull() && currentArmor.mCount > 0) {
-                    if (currentArmor.mItem.get() == item.mItem.get() && currentArmor.matchesItem(item)) {
+                if (!currentEquipment.isNull() && currentEquipment.mCount > 0) {
+                    if (currentEquipment.mItem.get() == item.mItem.get() && currentEquipment.matchesItem(item)) {
                         return EquipmentUseResult::Blocked;
                     }
                 }
 
-                bool const hasBinding = !currentArmor.isNull() && currentArmor.mCount > 0
-                                     && EnchantUtils::hasEnchant(Enchant::Type::CurseOfBinding, currentArmor);
+                bool const hasBinding = !currentEquipment.isNull() && currentEquipment.mCount > 0
+                                     && EnchantUtils::hasEnchant(Enchant::Type::CurseOfBinding, currentEquipment);
 
                 if (!hasBinding || player.getPlayerGameType() == GameType::Creative) {
                     ItemStack toEquip = item.clone();
                     toEquip.mCount    = 1;
 
                     if (item.mCount <= 1) {
-                        ItemStack swappedToHand = currentArmor.isNull() ? ItemStack::EMPTY_ITEM() : currentArmor;
-                        player.setArmor(*armorSlot, toEquip);
+                        ItemStack swappedToHand =
+                            currentEquipment.isNull() ? ItemStack::EMPTY_ITEM() : currentEquipment;
+                        if (!EquipmentAccess::setItem(player, eq->slot, toEquip)) {
+                            return EquipmentUseResult::Blocked;
+                        }
+
                         item = swappedToHand;
                     } else {
+                        if (!EquipmentAccess::setItem(player, eq->slot, toEquip)) {
+                            return EquipmentUseResult::Blocked;
+                        }
+
                         if (player.getPlayerGameType() != GameType::Creative) {
                             item.remove(1);
                         }
 
-                        player.setArmor(*armorSlot, toEquip);
-                        if (!currentArmor.isNull() && currentArmor.mCount > 0) {
-                            ItemStack copy = currentArmor;
+                        if (!currentEquipment.isNull() && currentEquipment.mCount > 0) {
+                            ItemStack copy = currentEquipment;
                             if (!player.add(copy)) {
                                 if (!player.getLevel().isClientSide()) {
                                     player.drop(copy, false);

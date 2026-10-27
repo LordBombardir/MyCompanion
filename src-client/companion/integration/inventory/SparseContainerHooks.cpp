@@ -12,7 +12,8 @@ namespace companion {
 
 namespace {
 bool isEquipmentContainer(ContainerEnumName name) {
-    return name == ContainerEnumName::ArmorContainer || name == ContainerEnumName::OffhandContainer;
+    return name == ContainerEnumName::ArmorContainer || name == ContainerEnumName::OffhandContainer
+        || name == ContainerEnumName::HorseEquipContainer;
 }
 } // namespace
 

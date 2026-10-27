@@ -11,13 +11,16 @@ namespace companion {
 
 using SoundEventIdentifier = std::variant<std::monostate, SharedTypes::Legacy::LevelSoundEvent, std::string>;
 
+/**
+ * @brief Parsed sound event with an optional range override.
+ */
 struct SoundEvent {
-    SoundEventIdentifier soundId;
-    std::optional<float> range;
+    SoundEventIdentifier mSoundId;
+    std::optional<float> mRange;
 
     SoundEvent();
-    explicit SoundEvent(SharedTypes::Legacy::LevelSoundEvent event, std::optional<float> rangeVal = std::nullopt);
-    explicit SoundEvent(std::string soundName, std::optional<float> rangeVal = std::nullopt);
+    explicit SoundEvent(SharedTypes::Legacy::LevelSoundEvent event, std::optional<float> range = std::nullopt);
+    explicit SoundEvent(std::string soundName, std::optional<float> range = std::nullopt);
 
     SoundEvent(SoundEvent const& other);
     SoundEvent& operator=(SoundEvent const& other);
@@ -30,7 +33,7 @@ struct SoundEvent {
     [[nodiscard]] bool        empty() const;
     [[nodiscard]] std::string toString() const;
 
-    [[nodiscard]] static SoundEvent fromString(std::string_view name, std::optional<float> rangeVal = std::nullopt);
+    [[nodiscard]] static SoundEvent fromString(std::string_view name, std::optional<float> range = std::nullopt);
 };
 
 } // namespace companion

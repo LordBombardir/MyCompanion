@@ -46,6 +46,7 @@ struct Equippable {
  * - `slot` (string, required):
  *   The slot to equip the item into. Valid values:
  *   `head`, `chest`, `legs`, `feet`, `body`, `mainhand`, `offhand`, `saddle`.
+ *   `offhand` enables the player's second hand; `saddle` uses an entity's existing saddle slot.
  * - `equip_sound` (string | object, default `armor.equip_generic`):
  *   Server-side sound event played when the item is equipped. Can be a sound ID string
  *   (e.g., `"armor.equip_diamond"`) or a sound event object `{sound_id: string, range?: float}`.
@@ -83,7 +84,9 @@ struct Equippable {
  * @code
  * /give @s glass[equippable={slot:"head",equip_sound:"block.glass.break",dispensable:true}]
  * /give @s leather_leggings[equippable={slot:legs,asset_id:"minecraft:diamond"}]
- * /give @s saddle[equippable={slot:"saddle",allowed_entities:["minecraft:horse","minecraft:donkey"]}]
+ * /give @s emerald[equippable={slot:"offhand"}]
+ * /give @s
+ * emerald[equippable={slot:"saddle",allowed_entities:["minecraft:horse","minecraft:donkey"],equip_on_interact:true}]
  * /give @s carved_pumpkin[equippable={slot:"head",equip_on_interact:true,can_be_sheared:true}]
  * @endcode
  */

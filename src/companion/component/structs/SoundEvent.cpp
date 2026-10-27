@@ -6,42 +6,42 @@
 
 namespace companion {
 
-SoundEvent::SoundEvent() { soundId = std::monostate{}; }
+SoundEvent::SoundEvent() { mSoundId = std::monostate{}; }
 
-SoundEvent::SoundEvent(SharedTypes::Legacy::LevelSoundEvent event, std::optional<float> rangeVal) : range(rangeVal) {
-    soundId = event;
+SoundEvent::SoundEvent(SharedTypes::Legacy::LevelSoundEvent event, std::optional<float> range) : mRange(range) {
+    mSoundId = event;
 }
 
-SoundEvent::SoundEvent(std::string soundName, std::optional<float> rangeVal) : range(rangeVal) {
-    soundId = std::move(soundName);
+SoundEvent::SoundEvent(std::string soundName, std::optional<float> range) : mRange(range) {
+    mSoundId = std::move(soundName);
 }
 
-SoundEvent::SoundEvent(SoundEvent const& other) : range(other.range) { soundId = other.soundId; }
+SoundEvent::SoundEvent(SoundEvent const& other) : mRange(other.mRange) { mSoundId = other.mSoundId; }
 
 SoundEvent& SoundEvent::operator=(SoundEvent const& other) {
     if (this != &other) {
-        soundId = other.soundId;
-        range   = other.range;
+        mSoundId = other.mSoundId;
+        mRange   = other.mRange;
     }
 
     return *this;
 }
 
-SoundEvent::SoundEvent(SoundEvent&& other) noexcept : range(other.range) { soundId = std::move(other.soundId); }
+SoundEvent::SoundEvent(SoundEvent&& other) noexcept : mRange(other.mRange) { mSoundId = std::move(other.mSoundId); }
 
 SoundEvent& SoundEvent::operator=(SoundEvent&& other) noexcept {
     if (this != &other) {
-        soundId = std::move(other.soundId);
-        range   = other.range;
+        mSoundId = std::move(other.mSoundId);
+        mRange   = other.mRange;
     }
 
     return *this;
 }
 
-bool SoundEvent::empty() const { return std::holds_alternative<std::monostate>(soundId); }
+bool SoundEvent::empty() const { return std::holds_alternative<std::monostate>(mSoundId); }
 
 std::string SoundEvent::toString() const {
-    auto const& var = soundId;
+    auto const& var = mSoundId;
     if (std::holds_alternative<SharedTypes::Legacy::LevelSoundEvent>(var)) {
         return LevelSoundEventMap::getName(std::get<SharedTypes::Legacy::LevelSoundEvent>(var));
     }
@@ -52,7 +52,7 @@ std::string SoundEvent::toString() const {
     return "";
 }
 
-SoundEvent SoundEvent::fromString(std::string_view name, std::optional<float> rangeVal) {
+SoundEvent SoundEvent::fromString(std::string_view name, std::optional<float> range) {
     if (name.empty()) {
         return SoundEvent{};
     }
@@ -79,15 +79,15 @@ SoundEvent SoundEvent::fromString(std::string_view name, std::optional<float> ra
     };
 
     if (auto it = kJavaToBedrock.find(cleaned); it != kJavaToBedrock.end()) {
-        return SoundEvent{it->second, rangeVal};
+        return SoundEvent{it->second, range};
     }
 
     auto const mapped = LevelSoundEventMap::getId(std::string(cleaned));
     if (mapped != SharedTypes::Legacy::LevelSoundEvent::Undefined) {
-        return SoundEvent{mapped, rangeVal};
+        return SoundEvent{mapped, range};
     }
 
-    return SoundEvent{std::string(name), rangeVal};
+    return SoundEvent{std::string(name), range};
 }
 
 } // namespace companion
