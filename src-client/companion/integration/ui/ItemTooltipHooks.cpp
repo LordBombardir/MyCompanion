@@ -1,5 +1,4 @@
 #include "companion/component/behavior/TooltipDisplay/TooltipDisplayBehavior.h"
-#include "companion/runtime/context/ActiveItemStackGuard.h"
 
 #include <ll/api/memory/Hook.h>
 #include <mc/client/gui/screens/models/ClientInstanceModel.h>
@@ -22,7 +21,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         return "";
     }
 
-    return TooltipDisplayBehavior::filterText(origin(item, showCategory), item);
+    return origin(item, showCategory);
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -34,13 +33,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     Level& level,
     bool   showCategory
 ) {
-    if (TooltipDisplayBehavior::hidesTooltip(*this)) {
-        return Bedrock::Safety::RedactableString("");
-    }
-
-    ActiveItemStackGuard const guard(this);
-
-    return origin(level, showCategory);
+    return TooltipDisplayBehavior::buildText(*this, level, showCategory, [&] { return origin(level, showCategory); });
 }
 
 } // namespace companion

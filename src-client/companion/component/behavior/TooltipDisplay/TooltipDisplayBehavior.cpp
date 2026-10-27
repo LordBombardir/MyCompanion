@@ -1,72 +1,47 @@
 #include "companion/component/behavior/TooltipDisplay/TooltipDisplayBehavior.h"
 
+#include "companion/component/behavior/TooltipDisplay/TooltipDisplayContext.h"
 #include "companion/component/types/TooltipDisplayComponent.h"
+#include "companion/runtime/context/ActiveItemStackGuard.h"
 
+#include <mc/deps/nbt/CompoundTag.h>
 #include <mc/world/item/ItemStackBase.h>
-#include <sstream>
-#include <vector>
 
 namespace companion {
 
 namespace {
 
-std::string filterHoverText(std::string const& text, ItemStackBase const& item, TooltipDisplay const& config) {
-    if (config.hiddenComponents.empty() || text.empty()) {
-        return text;
+void prepareDisplayStack(ItemStackBase& stack, TooltipSectionPolicy const& policy) {
+    if (policy.hides(TooltipSection::CanBreak)) {
+        stack.mCanDestroy.clear();
+        stack.mCanDestroyHash = 0;
+    }
+    if (policy.hides(TooltipSection::CanPlaceOn)) {
+        stack.mCanPlaceOn.clear();
+        stack.mCanPlaceOnHash = 0;
     }
 
-    bool hideUnbreakable = false;
-    bool hideLore        = false;
+    if (!stack.mUserData) {
+        return;
+    }
 
-    for (auto const& comp : config.hiddenComponents) {
-        std::string_view name = comp;
-        if (name.starts_with("minecraft:")) {
-            name.remove_prefix(10);
-        }
-
-        if (name == "unbreakable") {
-            hideUnbreakable = true;
-        } else if (name == "lore") {
-            hideLore = true;
+    auto& tags = stack.mUserData->mTags;
+    if (policy.hides(TooltipSection::Lore)) {
+        auto const display = tags.find("display");
+        if (display != tags.end() && display->second.is_object()) {
+            display->second.get<CompoundTag>().mTags.erase("Lore");
         }
     }
 
-    auto const loreList = hideLore ? item.getCustomLore() : std::vector<std::string>{};
-
-    std::istringstream stream(text);
-    std::string        line;
-    std::string        result;
-
-    while (std::getline(stream, line)) {
-        if (line.empty()) {
-            continue;
-        }
-
-        if (hideUnbreakable && line.find("Unbreakable") != std::string::npos) {
-            continue;
-        }
-
-        if (hideLore && !loreList.empty()) {
-            bool isLoreLine = false;
-            for (auto const& l : loreList) {
-                if (line.find(l) != std::string::npos) {
-                    isLoreLine = true;
-                    break;
-                }
-            }
-
-            if (isLoreLine) {
-                continue;
-            }
-        }
-
-        if (!result.empty()) {
-            result += '\n';
-        }
-        result += line;
+    if (policy.hides(TooltipSection::DyedColor)) {
+        tags.erase("customColor");
     }
-
-    return result;
+    if (policy.hides(TooltipSection::ItemLock)) {
+        tags.erase("minecraft:item_lock");
+    }
+    if (policy.hides(TooltipSection::KeepOnDeath)) {
+        tags.erase("minecraft:keep_on_death");
+    }
 }
 
 } // namespace
@@ -76,9 +51,34 @@ bool TooltipDisplayBehavior::hidesTooltip(ItemStackBase const& stack) {
     return config && config->hideTooltip;
 }
 
-std::string TooltipDisplayBehavior::filterText(std::string const& text, ItemStackBase const& stack) {
-    auto config = TooltipDisplayComponent::get(stack);
-    return config ? filterHoverText(text, stack, *config) : text;
+Bedrock::Safety::RedactableString TooltipDisplayBehavior::buildText(
+    ItemStackBase const&                                      stack,
+    Level&                                                    level,
+    bool                                                      showCategory,
+    std::function<Bedrock::Safety::RedactableString()> const& native
+) {
+    if (TooltipDisplayContext::isPrepared(stack)) {
+        ActiveItemStackGuard guard(&stack);
+        return native();
+    }
+
+    TooltipDisplayContext context(stack);
+    if (context.policy().hidesTooltip()) {
+        return Bedrock::Safety::RedactableString("");
+    }
+
+    if (context.policy().needsDisplayCopy()) {
+        // The native copy constructor deep-copies user NBT and the permission vectors.
+        // Only this short-lived display copy is edited, never inventory or shared item data.
+        ItemStackBase displayStack(stack);
+        prepareDisplayStack(displayStack, context.policy());
+
+        TooltipDisplayContext prepared(displayStack, context.policy(), true);
+        return displayStack.getFormattedHovertext(level, showCategory);
+    }
+
+    ActiveItemStackGuard guard(&stack);
+    return native();
 }
 
 } // namespace companion

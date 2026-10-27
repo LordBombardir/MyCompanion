@@ -1,6 +1,7 @@
 #include "companion/component/behavior/EnchantmentGlintOverride/GlintBindings.h"
 #include "companion/component/behavior/MaxStackSize/StackCountBindings.h"
 #include "companion/component/behavior/Profile/ProfileBindings.h"
+#include "companion/component/behavior/TooltipDisplay/TooltipBindings.h"
 #include "companion/runtime/context/ActiveItemStackGuard.h"
 
 #include <ll/api/memory/Hook.h>
@@ -125,7 +126,14 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         profileChanged = ProfileBindings::applyToRenderer(cursorStack, bag);
     }
 
-    return result || profileChanged;
+    bool tooltipChanged = false;
+    if (_isContainerScreen()) {
+        auto const& container =
+            static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
+        tooltipChanged = TooltipBindings::apply(container, bindingName, bindingNameOverride, bag);
+    }
+
+    return result || profileChanged || tooltipChanged;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -169,7 +177,9 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         StackCountBindings::applyCollection(&item, bindingName, bindingNameHash, bindingNameOverride, bag);
 
         bool const profileChanged = ProfileBindings::applyToRenderer(&item, bag);
-        return result || profileChanged;
+        bool const tooltipChanged = TooltipBindings::apply(*containerScreen, bindingName, bindingNameOverride, bag);
+
+        return result || profileChanged || tooltipChanged;
     }
 
     return result;

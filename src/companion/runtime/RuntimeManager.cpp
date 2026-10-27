@@ -6,6 +6,7 @@
 
 #ifdef LL_PLAT_C
 #include "companion/component/behavior/Profile/DisplayRenderHook.h"
+#include "companion/component/behavior/TooltipDisplay/TooltipRuntime.h"
 #endif
 
 #include <array>
@@ -26,6 +27,7 @@ constexpr std::array kModules = {
     RuntimeModule{enableProfileRuntime,             disableProfileRuntime             },
 #ifdef LL_PLAT_C
     RuntimeModule{registerProfileDisplayRenderHook, unregisterProfileDisplayRenderHook},
+    RuntimeModule{enableTooltipRuntime,             disableTooltipRuntime             },
 #endif
     RuntimeModule{registerGliderHook,               unregisterGliderHook              },
     RuntimeModule{enableMaxStackSizeRuntime,        disableMaxStackSizeRuntime        },
