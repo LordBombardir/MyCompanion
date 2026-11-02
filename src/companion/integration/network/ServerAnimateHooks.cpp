@@ -7,24 +7,26 @@
 
 namespace companion {
 
-// The exported override receives the NetEventCallback secondary base. Resolve
-// the complete handler through the service instead of assuming its this layout.
-LL_AUTO_STATIC_HOOK(
+// The exported override receives the NetEventCallback secondary base.
+// Recover the complete handler with thisFor before accessing it.
+LL_AUTO_TYPE_INSTANCE_HOOK(
     ComponentsServerAnimateHook,
     ll::memory::HookPriority::Normal,
-    ll::memory::SymbolView{"?handle@ServerNetworkHandler@@UEAAXAEBVNetworkIdentifier@@AEBVAnimatePacket@@@Z"},
+    ServerNetworkHandler,
+    static_cast<void (ServerNetworkHandler::*)(NetworkIdentifier const&, AnimatePacket const&)>(
+        &ServerNetworkHandler::$handle
+    ),
     void,
-    NetEventCallback*        callback,
     NetworkIdentifier const& source,
     AnimatePacket const&     packet
 ) {
     auto server = ll::service::getServerNetworkHandler();
-    if (server && static_cast<NetEventCallback*>(&*server) == callback
+    if (server && &*server == thisFor<NetEventCallback>()
         && ServerInteractSwingBehavior::vanilla(*server, source, packet)) {
         return;
     }
 
-    origin(callback, source, packet);
+    origin(source, packet);
 }
 
 } // namespace companion
