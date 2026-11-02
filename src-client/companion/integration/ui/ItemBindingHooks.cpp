@@ -26,6 +26,25 @@
 #include <string>
 
 namespace companion {
+namespace {
+
+bool needsItem(std::string const& name, uint hash, std::string const& overrideName) {
+    // Labels, highlights, search/category state and scrolling never read item
+    // components. Do not resolve a creative inventory stack for those bindings.
+    auto relevant = [](std::string const& key) {
+        return key == "#item_renderer_data" || key == "#inventory_stack_count" || key == "#item_stack_count"
+            || key == "#inventory_selected_item" || key == "#inventory_selected_item_stack_count"
+            || key.ends_with("banner_patterns") || key.ends_with("item_id_aux");
+    };
+
+    return relevant(name) || relevant(overrideName) || hash == StringHash("#item_renderer_data")
+        || hash == StringHash("#inventory_stack_count") || hash == StringHash("#item_stack_count")
+        || hash == StringHash("#inventory_selected_item") || hash == StringHash("#inventory_selected_item_stack_count")
+        || hash == StringHash("#inventory_selected_banner_patterns") || hash == StringHash("#banner_patterns")
+        || hash == StringHash("#item_id_aux");
+}
+
+} // namespace
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
     HudScreenControllerBindCollectionHook,
@@ -41,6 +60,19 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     std::string const& bindingNameOverride,
     UIPropertyBag&     bag
 ) {
+    if (!needsItem(bindingName, bindingNameHash, bindingNameOverride)) {
+        bool const result = origin(
+            collectionName,
+            collectionNameHash,
+            collectionIndex,
+            bindingName,
+            bindingNameHash,
+            bindingNameOverride,
+            bag
+        );
+        return result;
+    }
+
     ItemStackBase const* stack = nullptr;
 
     if (mHudScreenManagerController) {
@@ -96,6 +128,17 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     std::string const& bindingNameOverride,
     UIPropertyBag&     bag
 ) {
+    if (!needsItem(bindingName, bindingNameHash, bindingNameOverride)) {
+        bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
+        if (_isContainerScreen()) {
+            auto const& container =
+                static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
+            return TooltipBindings::apply(container, bindingName, bindingNameOverride, bag) || result;
+        }
+
+        return result;
+    }
+
     LocalPlayer*         localPlayer = nullptr;
     ItemStackBase const* cursorStack = nullptr;
 
@@ -175,6 +218,25 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     std::string const& bindingNameOverride,
     UIPropertyBag&     bag
 ) {
+    if (!needsItem(bindingName, bindingNameHash, bindingNameOverride)) {
+        bool const result = origin(
+            collectionName,
+            collectionNameHash,
+            collectionIndex,
+            bindingName,
+            bindingNameHash,
+            bindingNameOverride,
+            bag
+        );
+        if (_isContainerScreen()) {
+            auto const& container =
+                static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
+            return TooltipBindings::apply(container, bindingName, bindingNameOverride, bag) || result;
+        }
+
+        return result;
+    }
+
     std::optional<ActiveItemStackGuard> guard;
     ItemStackBase const*                visualItem = nullptr;
 
