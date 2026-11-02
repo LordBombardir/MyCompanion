@@ -44,6 +44,10 @@ public:
     /// Removes the component from the item stack.
     virtual void remove(ItemStackBase& stack) const;
 
+    /// Tests an already normalized exact-value predicate without changing the
+    /// stack. Native-backed components override this to read current game data.
+    [[nodiscard]] virtual bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const;
+
 protected:
     ItemComponent() = default;
 

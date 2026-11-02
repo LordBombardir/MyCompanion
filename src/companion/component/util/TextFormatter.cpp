@@ -193,6 +193,8 @@ std::string plainText(CompoundTag const& tag) {
 
 class Flattener {
 public:
+    explicit Flattener(TextFormatter::TranslationResolver const* translate = nullptr) : mTranslate(translate) {}
+
     std::string result;
 
     void visit(CompoundTagVariant const& component, Style const& parent) {
@@ -227,7 +229,7 @@ public:
             auto const& tag = component.get<CompoundTag>();
 
             Style const style = readStyle(tag).inherit(parent);
-            emit(plainText(tag), style);
+            emit(text(tag, style), style);
 
             if (auto const* extra = nbt::find(tag, "extra"); extra && extra->is_array()) {
                 for (auto const& child : extra->get<ListTag>()) {
@@ -238,7 +240,35 @@ public:
     }
 
 private:
-    std::string mCurrentCodes;
+    std::string                               mCurrentCodes;
+    TextFormatter::TranslationResolver const* mTranslate;
+
+    std::string text(CompoundTag const& tag, Style const& style) const {
+        auto const* key = nbt::find(tag, "translate");
+        if (!mTranslate || !key || !key->is_string() || nbt::find(tag, "text")) return plainText(tag);
+
+        std::vector<std::string> params;
+        if (auto const* with = nbt::find(tag, "with"); with && with->is_array()) {
+            for (auto const& value : with->get<ListTag>()) {
+                Flattener argument(mTranslate);
+                argument.visit(CompoundTagVariant{value}, style);
+
+                auto const inherited = style.codes();
+                if (argument.result.starts_with(inherited)) argument.result.erase(0, inherited.size());
+                if (argument.result.find(kSection) != std::string::npos)
+                    argument.result += std::string{kSection} + 'r' + inherited;
+
+                params.push_back(std::move(argument.result));
+            }
+        }
+
+        std::optional<std::string> fallback;
+        if (auto const* value = nbt::find(tag, "fallback"); value && value->is_string()) {
+            fallback = std::string(value->get<StringTag>());
+        }
+
+        return (*mTranslate)(std::string(key->get<StringTag>()), params, fallback);
+    }
 
     static Style styleOf(CompoundTagVariant const& component) {
         return component.is_object() ? readStyle(component.get<CompoundTag>()) : Style{};
@@ -320,6 +350,13 @@ std::string TextFormatter::toLegacy(CompoundTagVariant const& component) {
     Flattener flattener;
 
     flattener.visit(component, Style{});
+    return std::move(flattener.result);
+}
+
+std::string TextFormatter::toLegacy(CompoundTagVariant const& component, TranslationResolver const& translate) {
+    Flattener flattener(&translate);
+    flattener.visit(component, Style{});
+
     return std::move(flattener.result);
 }
 

@@ -1,5 +1,6 @@
 #include "companion/component/types/CustomNameComponent.h"
 
+#include "companion/component/util/NbtUtils.h"
 #include "companion/component/util/TextFormatter.h"
 
 #include <mc/safety/RedactableString.h>
@@ -12,5 +13,15 @@ void CustomNameComponent::apply(ItemStackBase& stack, CompoundTagVariant const& 
 }
 
 void CustomNameComponent::remove(ItemStackBase& stack) const { stack.resetHoverName(); }
+
+bool CustomNameComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
+    if (!stack.mUserData) return false;
+
+    auto const* display = nbt::find(*stack.mUserData, "display");
+    if (!display || !display->is_object()) return false;
+
+    auto const* name = nbt::find(display->get<CompoundTag>(), "Name");
+    return name && name->is_string() && stack.getCustomName() == TextFormatter::toLegacy(expected);
+}
 
 } // namespace companion

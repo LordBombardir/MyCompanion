@@ -63,6 +63,9 @@ SoundEvent SoundEvent::fromString(std::string_view name, std::optional<float> ra
     }
 
     static const std::unordered_map<std::string_view, SharedTypes::Legacy::LevelSoundEvent> kJavaToBedrock{
+        {"entity.generic.eat",          SharedTypes::Legacy::LevelSoundEvent::Eat           },
+        {"entity.generic.drink",        SharedTypes::Legacy::LevelSoundEvent::Drink         },
+        {"entity.generic.burp",         SharedTypes::Legacy::LevelSoundEvent::Burp          },
         {"item.armor.equip_generic",    SharedTypes::Legacy::LevelSoundEvent::EquipGeneric  },
         {"item.armor.equip_leather",    SharedTypes::Legacy::LevelSoundEvent::EquipLeather  },
         {"item.armor.equip_chain",      SharedTypes::Legacy::LevelSoundEvent::EquipChain    },

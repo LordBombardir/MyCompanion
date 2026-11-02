@@ -1,3 +1,4 @@
+#include "companion/component/ComponentInputCodec.h"
 #include "companion/component/util/NbtUtils.h"
 
 #include <cctype>
@@ -266,7 +267,7 @@ std::optional<std::string> rewriteCommandIfComponentSyntax(std::string const& in
         }
     }
 
-    Json::Value ourJson = nbt::toJson(ourTag);
+    Json::Value ourJson = ComponentInputCodec::encode(ourTag);
 
     // Parse suffix into amount, data, existing json
     int amount = 1;
@@ -300,7 +301,7 @@ std::optional<std::string> rewriteCommandIfComponentSyntax(std::string const& in
             Json::Reader reader;
             if (reader.parse(existingJsonStr, existingJson, false) && existingJson.isObject()) {
                 for (auto const& name : existingJson.getMemberNames()) {
-                    if (!ourJson.isMember(name)) {
+                    if (!ourJson.isMember(name) && !ourTag.mTags.contains(name)) {
                         ourJson[name] = existingJson[name];
                     }
                 }

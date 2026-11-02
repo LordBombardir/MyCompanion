@@ -12,6 +12,20 @@ void ItemComponent::apply(ItemStackBase& stack, CompoundTagVariant const& value)
 
 void ItemComponent::remove(ItemStackBase& stack) const { ComponentStorage::remove(stack, getId()); }
 
+bool ItemComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
+    auto const* raw = read(stack, getId());
+    if (!raw) return false;
+
+    auto actual = normalize(*raw);
+    if (!actual) return false;
+
+    CompoundTag left, right;
+    left["value"]  = std::move(*actual);
+    right["value"] = expected;
+
+    return left.equals(right);
+}
+
 CompoundTagVariant const* ItemComponent::read(ItemStackBase const& stack, std::string_view id) {
     return ComponentStorage::get(stack, id);
 }

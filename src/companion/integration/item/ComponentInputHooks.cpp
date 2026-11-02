@@ -1,8 +1,10 @@
+#include "companion/component/ComponentInputCodec.h"
 #include "companion/component/ComponentPatch.h"
 #include "companion/component/ComponentRegistry.h"
 #include "companion/component/ComponentStorage.h"
 #include "companion/component/util/NbtUtils.h"
 
+#include <fmt/format.h>
 #include <ll/api/memory/Hook.h>
 #include <mc/deps/json/Value.h>
 #include <mc/deps/nbt/CompoundTag.h>
@@ -37,12 +39,22 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         return origin(root, errorMsg);
     }
 
-    CompoundTag ourPatchTag;
+    auto typed = ComponentInputCodec::decode(root);
+    if (!typed) {
+        errorMsg = typed.error().message();
+        return false;
+    }
+
+    CompoundTag ourPatchTag = std::move(*typed);
     Json::Value vanillaComponents(Json::ValueType::ObjectValue);
 
     auto const memberNames = root.getMemberNames();
     for (auto const& name : memberNames) {
         Json::Value const& memberVal = root[name];
+
+        if (name == ComponentInputCodec::kTransportKey) {
+            continue;
+        }
 
         if (name == ComponentStorage::kComponentsKey || name == "components") {
             if (memberVal.isObject()) {

@@ -47,4 +47,15 @@ void LoreComponent::apply(ItemStackBase& stack, CompoundTagVariant const& value)
 
 void LoreComponent::remove(ItemStackBase& stack) const { stack.clearCustomLore(); }
 
+bool LoreComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
+    if (!expected.is_array()) return false;
+
+    std::vector<std::string> lines;
+    for (auto const& line : expected.get<ListTag>()) {
+        lines.push_back(TextFormatter::toLegacy(CompoundTagVariant{line}));
+    }
+
+    return stack.getCustomLore() == lines;
+}
+
 } // namespace companion

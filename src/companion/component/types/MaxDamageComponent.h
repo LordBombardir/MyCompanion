@@ -38,6 +38,7 @@ public:
     [[nodiscard]] std::string_view getId() const override { return kId; }
 
     [[nodiscard]] static std::optional<int> get(ItemStackBase const& stack) { return readInt(stack, kId); }
+    [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
 };
 
 } // namespace companion

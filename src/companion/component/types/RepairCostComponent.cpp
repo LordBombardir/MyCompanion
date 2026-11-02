@@ -22,4 +22,9 @@ void RepairCostComponent::remove(ItemStackBase& stack) const {
 
 std::optional<int> RepairCostComponent::get(ItemStackBase const& stack) { return readInt(stack, kId); }
 
+bool RepairCostComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
+    auto value = nbt::asInteger(expected);
+    return value && stack.getBaseRepairCost() == *value;
+}
+
 } // namespace companion

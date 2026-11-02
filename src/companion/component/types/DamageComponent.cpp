@@ -16,4 +16,9 @@ void DamageComponent::apply(ItemStackBase& stack, CompoundTagVariant const& valu
 
 void DamageComponent::remove(ItemStackBase& stack) const { stack.setDamageValue(0); }
 
+bool DamageComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
+    auto value = nbt::asInteger(expected);
+    return value && stack.getDamageValue() == *value;
+}
+
 } // namespace companion
