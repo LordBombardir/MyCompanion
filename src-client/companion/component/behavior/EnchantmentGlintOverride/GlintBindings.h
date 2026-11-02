@@ -14,6 +14,7 @@ namespace companion {
 class GlintBindings final {
 public:
     static void updateRenderer(InventoryItemRenderer& renderer, PropertyBag const* bag);
+    static void applyStackOverride(InventoryItemRenderer& renderer, ItemStackBase const& stack);
 
     static void setRendererData(ItemRendererData& data, ItemStackBase const& stack);
 

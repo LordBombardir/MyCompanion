@@ -3,8 +3,6 @@
 #include "companion/component/behavior/Equippable/SlotUtils.h"
 #include "companion/component/types/EquippableComponent.h"
 
-#include <bitset>
-#include <mc/world/actor/ActorDamageSource.h>
 #include <mc/world/level/Level.h>
 
 #include <ll/api/memory/Hook.h>
@@ -153,106 +151,6 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 }
 
 // ============================================================================
-// equip_on_interact, can_be_sheared & shearing_sound fields
-// ============================================================================
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    PlayerInteractHook,
-    ll::memory::HookPriority::Normal,
-    Player,
-    &Player::interact,
-    InteractionResult,
-    Actor&      actor,
-    Vec3 const& location
-) {
-    if (actor.isPlayer() || !actor.isAlive()) {
-        return origin(actor, location);
-    }
-
-    ItemStack const& inHand = getSelectedItem();
-
-    // 1. can_be_sheared: If player holds shears and target is wearing a shearable item
-    if (!inHand.isNull() && inHand.mItem && inHand.isInstance(VanillaItemNames::Shears(), false)) {
-        for (int i = 0; i < 5; ++i) {
-            auto const armorSlot = static_cast<SharedTypes::Legacy::ArmorSlot>(i);
-
-            ItemStack const& armor = actor.getArmor(armorSlot);
-            if (!armor.isNull() && armor.mCount > 0) {
-                if (auto const eq = EquippableComponent::get(armor)) {
-                    if (eq->canBeSheared) {
-                        bool const hasBinding = EnchantUtils::hasEnchant(Enchant::Type::CurseOfBinding, armor);
-                        if (!hasBinding || getPlayerGameType() == GameType::Creative) {
-                            if (getPlayerGameType() != GameType::Creative) {
-                                ItemStack shearsCopy = inHand;
-                                shearsCopy.hurtAndBreak(1, this);
-                                setSelectedItem(shearsCopy);
-                            }
-
-                            EquippableBehavior::playSoundEvent(*this, eq->shearingSound, actor.getPosition());
-
-                            ItemStack dropped = armor;
-                            actor.setArmor(armorSlot, ItemStack::EMPTY_ITEM());
-
-                            if (!getLevel().isClientSide()) {
-                                actor.drop(dropped, false);
-                            }
-
-                            InteractionResult result{};
-                            result.mSuccess = true;
-                            result.mSwing   = true;
-                            return result;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // 2. equip_on_interact: If player holds an item with equip_on_interact == true
-    if (!inHand.isNull() && inHand.mCount > 0) {
-        if (auto const eq = EquippableComponent::get(inHand)) {
-            if (eq->equipOnInteract && eq->canBeEquippedBy(actor)) {
-                if (auto const* current = EquipmentAccess::getItem(actor, eq->slot)) {
-                    ItemStack const& currentEquipment = *current;
-                    if (currentEquipment.isNull() || currentEquipment.mCount == 0) {
-                        if (eq->slot == SharedTypes::Legacy::EquipmentSlot::Saddle && getLevel().isClientSide()) {
-                            // Send the interaction to the server without executing entity events in prediction.
-                            InteractionResult result{};
-                            result.mSuccess = true;
-                            result.mSwing   = true;
-                            return result;
-                        }
-
-                        ItemStack toEquip = inHand.clone();
-
-                        toEquip.mCount = 1;
-                        if (!EquipmentAccess::setItem(actor, eq->slot, toEquip)) {
-                            return origin(actor, location);
-                        }
-
-                        if (getPlayerGameType() != GameType::Creative) {
-                            ItemStack handCopy = inHand;
-                            handCopy.remove(1);
-
-                            setSelectedItem(handCopy);
-                        }
-
-                        EquippableBehavior::playSoundEvent(*this, eq->equipSound, actor.getPosition());
-
-                        InteractionResult result{};
-                        result.mSuccess = true;
-                        result.mSwing   = true;
-                        return result;
-                    }
-                }
-            }
-        }
-    }
-
-    return origin(actor, location);
-}
-
-// ============================================================================
 // ArmorStand interaction & swapping allowed_entities enforcement
 // ============================================================================
 
@@ -300,35 +198,6 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         }
     }
     return origin(screenContext, slot, item, amount, isResult);
-}
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    MobHurtArmorSlotsHook,
-    ll::memory::HookPriority::Normal,
-    Mob,
-    &Mob::$hurtArmorSlots,
-    void,
-    ActorDamageSource const& source,
-    int                      damage,
-    std::bitset<5> const     hurtSlots
-) {
-    std::bitset<5> filtered = hurtSlots;
-    for (size_t i = 0; i < 5; ++i) {
-        if (filtered.test(i)) {
-            auto const slot = static_cast<SharedTypes::Legacy::ArmorSlot>(i);
-
-            ItemStack const& armor = getArmor(slot);
-            if (!armor.isNull() && armor.mCount > 0) {
-                if (auto const eq = EquippableComponent::get(armor)) {
-                    if (!eq->damageOnHurt) {
-                        filtered.reset(i);
-                    }
-                }
-            }
-        }
-    }
-
-    origin(source, damage, filtered);
 }
 
 } // namespace companion

@@ -15,6 +15,11 @@
 
 namespace companion {
 
+bool EquippableBehavior::allowsDurabilityDamage(ItemStackBase const& item) {
+    auto const equipment = EquippableComponent::get(item);
+    return !equipment || equipment->damageOnHurt;
+}
+
 // clang-format off
 void EquippableBehavior::playSoundEvent(Player& player, SoundEvent const& sound, Vec3 const& pos) {
     auto const& id = sound.mSoundId;

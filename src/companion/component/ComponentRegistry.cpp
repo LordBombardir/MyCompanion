@@ -1,11 +1,36 @@
 #include "companion/component/ComponentRegistry.h"
 
+#include "companion/component/types/CompostableComponent.h"
+#include "companion/component/types/ConsumableComponent.h"
+#include "companion/component/types/ContainerComponent.h"
+#include "companion/component/types/ContainerLootComponent.h"
+#include "companion/component/types/CookingFuelComponent.h"
+#include "companion/component/types/CustomDataComponent.h"
+#include "companion/component/types/CustomModelDataComponent.h"
 #include "companion/component/types/CustomNameComponent.h"
 #include "companion/component/types/DamageComponent.h"
+#include "companion/component/types/DamageResistantComponent.h"
+#include "companion/component/types/DamageTypeComponent.h"
+#include "companion/component/types/DeathProtectionComponent.h"
+#include "companion/component/types/DyeComponent.h"
+#include "companion/component/types/DyedColorComponent.h"
+#include "companion/component/types/EnchantableComponent.h"
 #include "companion/component/types/EnchantmentGlintOverrideComponent.h"
+#include "companion/component/types/EnchantmentsComponent.h"
+#include "companion/component/types/EntityDataComponent.h"
 #include "companion/component/types/EquippableComponent.h"
+#include "companion/component/types/FireworkExplosionComponent.h"
+#include "companion/component/types/FireworksComponent.h"
+#include "companion/component/types/FoodComponent.h"
 #include "companion/component/types/GliderComponent.h"
+#include "companion/component/types/InstrumentComponent.h"
+#include "companion/component/types/InteractAnimationComponent.h"
+#include "companion/component/types/ItemModelComponent.h"
 #include "companion/component/types/ItemNameComponent.h"
+#include "companion/component/types/JukeboxPlayableComponent.h"
+#include "companion/component/types/KineticWeaponComponent.h"
+#include "companion/component/types/LockComponent.h"
+#include "companion/component/types/LodestoneTrackerComponent.h"
 #include "companion/component/types/LoreComponent.h"
 #include "companion/component/types/MaxDamageComponent.h"
 #include "companion/component/types/MaxStackSizeComponent.h"
@@ -41,6 +66,31 @@ void ComponentRegistry::registerBuiltins() {
     add<GliderComponent>();
     add<EquippableComponent>();
     add<ProfileComponent>();
+    add<CustomDataComponent>();
+    add<DyedColorComponent>();
+    add<EnchantmentsComponent>();
+    add<EnchantableComponent>();
+    add<FireworkExplosionComponent>();
+    add<FireworksComponent>();
+    add<ContainerComponent>();
+    add<ContainerLootComponent>();
+    add<DamageResistantComponent>();
+    add<DamageTypeComponent>();
+    add<DeathProtectionComponent>();
+    add<DyeComponent>();
+    add<CompostableComponent>();
+    add<CookingFuelComponent>();
+    add<FoodComponent>();
+    add<ConsumableComponent>();
+    add<InstrumentComponent>();
+    add<JukeboxPlayableComponent>();
+    add<KineticWeaponComponent>();
+    add<CustomModelDataComponent>();
+    add<ItemModelComponent>();
+    add<LockComponent>();
+    add<EntityDataComponent>();
+    add<LodestoneTrackerComponent>();
+    add<InteractAnimationComponent>();
 
     // Stored in vanilla item data.
     add<CustomNameComponent>();

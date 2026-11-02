@@ -1,4 +1,5 @@
 #include "companion/component/behavior/ItemName/ItemNameBehavior.h"
+#include "companion/component/behavior/LodestoneTracker/LodestoneTrackerBehavior.h"
 #include "companion/component/behavior/Profile/ProfileBehavior.h"
 
 #include <ll/api/memory/Hook.h>
@@ -21,6 +22,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         return *name;
     }
 
+    if (auto name = LodestoneTrackerBehavior::getName(stack)) return *name;
+
     if (auto name = ProfileBehavior::getHeadName(stack)) {
         return *name;
     }
@@ -39,6 +42,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     if (auto name = ItemNameBehavior::getName(stack)) {
         return Bedrock::Safety::RedactableString(*name);
     }
+
+    if (auto name = LodestoneTrackerBehavior::getName(stack)) return Bedrock::Safety::RedactableString(*name);
 
     if (auto name = ProfileBehavior::getHeadName(stack)) {
         return Bedrock::Safety::RedactableString(*name);

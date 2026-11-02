@@ -1,3 +1,5 @@
+#include "companion/component/behavior/Instrument/InstrumentTooltipBehavior.h"
+#include "companion/component/behavior/JukeboxPlayable/JukeboxTooltipBehavior.h"
 #include "companion/component/behavior/TooltipDisplay/TooltipDisplayBehavior.h"
 
 #include <ll/api/memory/Hook.h>
@@ -33,7 +35,13 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     Level& level,
     bool   showCategory
 ) {
-    return TooltipDisplayBehavior::buildText(*this, level, showCategory, [&] { return origin(level, showCategory); });
+    return TooltipDisplayBehavior::buildText(*this, level, showCategory, [&] {
+        auto text = origin(level, showCategory);
+
+        InstrumentTooltipBehavior::append(*this, text);
+        JukeboxTooltipBehavior::append(*this, text);
+        return text;
+    });
 }
 
 } // namespace companion

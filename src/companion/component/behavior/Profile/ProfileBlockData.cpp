@@ -69,4 +69,19 @@ void ProfileBlockData::clear() {
     sProfiles.clear();
 }
 
+bool ProfileBlockData::saveItemData(BlockActor const& actor, CompoundTag& tag) {
+    auto profile = get(&actor);
+    if (!profile) return false;
+
+    CompoundTag components;
+    if (auto const* existing = nbt::find(tag, ComponentStorage::kComponentsKey); existing && existing->is_object()) {
+        components = existing->get<CompoundTag>();
+    }
+
+    components[ProfileComponent::kId] = std::move(*profile);
+
+    tag[ComponentStorage::kComponentsKey] = std::move(components);
+    return true;
+}
+
 } // namespace companion

@@ -1,4 +1,5 @@
 #include "companion/component/behavior/Profile/ProfileBindings.h"
+#include "companion/component/util/Base64Utils.h"
 
 #include "companion/component/ComponentStorage.h"
 #include "companion/component/behavior/Profile/ProfileBehavior.h"
@@ -23,7 +24,7 @@ constexpr std::string_view kPrefix = "companion:profile:";
 constexpr auto kBlockActorRenderType = static_cast<ItemRenderChunkType>(12);
 
 std::string bindingValue(ItemStackBase const* stack) {
-    if (!stack || !ProfileBehavior::isPlayerHead(*stack)) {
+    if (!stack || !ComponentStorage::has(*stack, ProfileComponent::kId) || !ProfileBehavior::isPlayerHead(*stack)) {
         return {};
     }
 
@@ -98,7 +99,7 @@ bool ProfileBindings::updateRenderer(InventoryItemRenderer& renderer, PropertyBa
         renderer.mItemRenderType = InventoryItemRenderer::getRenderTypeFromItem(stack);
     }
 
-    if (!bag || !ProfileBehavior::isPlayerHead(stack)) {
+    if (!bag) {
         return hadProfile;
     }
 
@@ -118,31 +119,12 @@ bool ProfileBindings::updateRenderer(InventoryItemRenderer& renderer, PropertyBa
         }
     }
 
-    if (value.empty()) {
+    if (value.empty() || !ProfileBehavior::isPlayerHead(stack)) {
         return hadProfile;
     }
 
     auto encoded = std::string_view(value).substr(kPrefix.size());
-    if (encoded.empty() || encoded.size() > 2 * 1024 * 1024 || encoded.size() % 4 != 0) {
-        return hadProfile;
-    }
-
-    bool padding = false;
-
-    size_t paddingCount = 0;
-    for (unsigned char c : encoded) {
-        if (c == '=') {
-            padding = true;
-            if (++paddingCount > 2) {
-                return hadProfile;
-            }
-        } else if (
-            padding
-            || !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/')
-        ) {
-            return hadProfile;
-        }
-    }
+    if (encoded.size() > 2 * 1024 * 1024 || !Base64Utils::isValid(encoded)) return hadProfile;
 
     auto tag = CompoundTag::fromBinaryNbt(ll::base64_utils::decode(encoded));
     if (!tag) {
@@ -152,10 +134,8 @@ bool ProfileBindings::updateRenderer(InventoryItemRenderer& renderer, PropertyBa
     auto normalized = ProfileComponent().normalize(CompoundTagVariant(std::move(*tag)));
     if (normalized) {
         ComponentStorage::set(stack, ProfileComponent::kId, std::move(*normalized));
-        renderer.mItemRenderType = kBlockActorRenderType;
-        // Profile images arrive asynchronously and are not part of vanilla's
-        // id/aux GUI cache key. Keep custom heads live rather than baking Steve.
-        renderer.mCachedProperties->mCacheVersion = -1;
+
+        refreshRendererType(renderer);
         return true;
     }
 
@@ -164,7 +144,15 @@ bool ProfileBindings::updateRenderer(InventoryItemRenderer& renderer, PropertyBa
 
 bool ProfileBindings::usesModel(InventoryItemRenderer const& renderer) {
     auto const& stack = renderer.mItemInstance.get();
-    return ProfileBehavior::isPlayerHead(stack) && ComponentStorage::has(stack, ProfileComponent::kId);
+    return ComponentStorage::has(stack, ProfileComponent::kId) && ProfileBehavior::isPlayerHead(stack);
+}
+
+void ProfileBindings::refreshRendererType(InventoryItemRenderer& renderer) {
+    if (!usesModel(renderer)) return;
+
+    renderer.mItemRenderType = kBlockActorRenderType;
+    // Profile images are not part of vanilla's id/aux GUI cache key.
+    renderer.mCachedProperties->mCacheVersion = -1;
 }
 
 } // namespace companion

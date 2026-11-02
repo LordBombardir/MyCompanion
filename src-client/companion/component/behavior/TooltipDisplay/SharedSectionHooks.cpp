@@ -1,7 +1,6 @@
 #include "companion/component/behavior/TooltipDisplay/TooltipDisplayContext.h"
 
 #include <ll/api/memory/Hook.h>
-#include <mc/deps/core/string/HashedString.h>
 #include <mc/deps/nbt/CompoundTag.h>
 #include <mc/safety/RedactableString.h>
 #include <mc/world/item/BucketFillType.h>
@@ -9,9 +8,6 @@
 #include <mc/world/item/FireworkChargeItem.h>
 #include <mc/world/item/Item.h>
 #include <mc/world/item/ItemStackBase.h>
-#include <mc/world/item/components/ComponentItem.h>
-#include <mc/world/item/components/DyeableItemComponent.h>
-#include <mc/world/item/components/RecordItemComponent.h>
 #include <mc/world/item/enchanting/ItemEnchants.h>
 #include <mc/world/item/registry/ArmorTrim.h>
 #include <mc/world/level/Level.h>
@@ -94,46 +90,6 @@ LL_AUTO_STATIC_HOOK(
 ) {
     if (!TooltipDisplayContext::hides(TooltipSection::FireworkExplosion)) {
         origin(explosion, text, indent);
-    }
-}
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    TooltipRecordHook,
-    ll::memory::HookPriority::Normal,
-    RecordItemComponent,
-    &RecordItemComponent::appendFormattedHovertext,
-    void,
-    Bedrock::Safety::RedactableString& text
-) {
-    if (!TooltipDisplayContext::hides(TooltipSection::JukeboxPlayable)) {
-        origin(text);
-    }
-}
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    TooltipComponentItemHook,
-    ll::memory::HookPriority::Normal,
-    ComponentItem,
-    &ComponentItem::$appendFormattedHovertext,
-    void,
-    ItemStackBase const&               stack,
-    Level&                             level,
-    Bedrock::Safety::RedactableString& text,
-    bool                               showCategory
-) {
-    if (!TooltipDisplayContext::hides(stack, TooltipSection::Attributes)) {
-        origin(stack, level, text, showCategory);
-        return;
-    }
-
-    // 26.51 ComponentItem appends base information, dye, record, then attack damage.
-    // Keep the first three without changing the enchantments used to compute damage.
-    Item::$appendFormattedHovertext(stack, level, text, showCategory);
-    if (auto* dye = getComponent(HashedString("minecraft:dyeable"))) {
-        static_cast<DyeableItemComponent*>(dye)->appendFormattedHovertext(stack, text, showCategory);
-    }
-    if (auto* record = getComponent(HashedString("minecraft:record"))) {
-        static_cast<RecordItemComponent*>(record)->appendFormattedHovertext(text);
     }
 }
 

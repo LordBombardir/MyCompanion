@@ -21,9 +21,8 @@ public:
     static std::optional<Profile> getProfile(BlockActor const* actor);
 
     static void load(BlockActor const& actor, CompoundTag const& tag, bool fullLoad);
-
     static void save(BlockActor const& actor, CompoundTag& tag);
-
+    static bool saveItemData(BlockActor const& actor, CompoundTag& tag);
     static void clear();
 };
 } // namespace companion

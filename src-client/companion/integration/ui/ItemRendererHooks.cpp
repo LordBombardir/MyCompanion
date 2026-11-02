@@ -1,4 +1,8 @@
 #include "companion/component/behavior/EnchantmentGlintOverride/GlintBindings.h"
+#include "companion/component/behavior/ItemModel/ItemModelGuiBindings.h"
+#include "companion/component/behavior/ItemModel/ItemModelGuiContext.h"
+#include "companion/component/behavior/LodestoneTracker/LodestoneGuiBindings.h"
+#include "companion/component/behavior/LodestoneTracker/LodestoneGuiContext.h"
 #include "companion/component/behavior/Profile/ProfileBindings.h"
 
 #include <ll/api/memory/Hook.h>
@@ -7,6 +11,22 @@
 #include <mc/client/gui/screens/ItemRendererDataHelpers.h>
 
 namespace companion {
+
+LL_AUTO_STATIC_HOOK(
+    ItemRendererDataSetItemRendererBindingsHook,
+    ll::memory::HookPriority::Normal,
+    &ItemRendererDataHelpers::setItemRendererBindings,
+    void,
+    ItemRendererData&    data,
+    ItemStackBase const& stack
+) {
+    origin(data, stack);
+
+    GlintBindings::setRendererData(data, stack);
+    ProfileBindings::setRendererData(data, stack);
+    LodestoneGuiBindings::setRendererData(data, stack);
+    ItemModelGuiBindings::setRendererData(data, stack);
+}
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
     InventoryItemRendererBatchTypeHook,
@@ -30,25 +50,32 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     bool,
     InventoryItemRenderer::UpdateData const& data
 ) {
-    bool const result = origin(data);
-    GlintBindings::updateRenderer(*this, data.mOwnerPropertyBag);
+    auto visual = ItemModelGuiContext(*this, data, [](ItemRendererData& nativeData, ItemStackBase const& item) {
+        ItemRendererDataSetItemRendererBindingsHook::origin(nativeData, item);
+    });
 
-    bool const profileChanged = ProfileBindings::updateRenderer(*this, data.mOwnerPropertyBag);
-    return result || profileChanged;
-}
+    auto const& nativeData = visual.data();
 
-LL_AUTO_STATIC_HOOK(
-    ItemRendererDataSetItemRendererBindingsHook,
-    ll::memory::HookPriority::Normal,
-    &ItemRendererDataHelpers::setItemRendererBindings,
-    void,
-    ItemRendererData&    data,
-    ItemStackBase const& stack
-) {
-    origin(data, stack);
+    LodestoneGuiContext const compass(*this, nativeData.mOwnerPropertyBag);
 
-    GlintBindings::setRendererData(data, stack);
-    ProfileBindings::setRendererData(data, stack);
+    bool const result = origin(nativeData);
+
+    bool changed = [&] {
+        GlintBindings::updateRenderer(*this, nativeData.mOwnerPropertyBag);
+
+        bool const profileChanged = ProfileBindings::updateRenderer(*this, nativeData.mOwnerPropertyBag);
+        bool const compassChanged = compass.restore();
+        bool const visualChanged  = visual.restore(*this);
+
+        if (visualChanged) {
+            GlintBindings::applyStackOverride(*this, mItemInstance.get());
+            ProfileBindings::refreshRendererType(*this);
+        }
+
+        return profileChanged || compassChanged || visualChanged;
+    }();
+
+    return result || changed;
 }
 
 } // namespace companion

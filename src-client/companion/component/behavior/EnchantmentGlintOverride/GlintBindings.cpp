@@ -13,6 +13,10 @@
 
 namespace companion {
 
+void GlintBindings::applyStackOverride(InventoryItemRenderer& renderer, ItemStackBase const& stack) {
+    if (auto glint = EnchantmentGlintOverrideComponent::get(stack)) renderer.mIsEnchanted = *glint;
+}
+
 void GlintBindings::updateRenderer(InventoryItemRenderer& renderer, PropertyBag const* bag) {
     if (!bag) {
         return;

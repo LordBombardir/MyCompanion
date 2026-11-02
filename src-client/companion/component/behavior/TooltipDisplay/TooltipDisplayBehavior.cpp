@@ -4,8 +4,13 @@
 #include "companion/component/types/TooltipDisplayComponent.h"
 #include "companion/runtime/context/ActiveItemStackGuard.h"
 
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/deps/nbt/CompoundTag.h>
+#include <mc/world/item/Item.h>
 #include <mc/world/item/ItemStackBase.h>
+#include <mc/world/item/components/ComponentItem.h>
+#include <mc/world/item/components/DyeableItemComponent.h>
+#include <mc/world/item/components/RecordItemComponent.h>
 
 namespace companion {
 
@@ -49,6 +54,29 @@ void prepareDisplayStack(ItemStackBase& stack, TooltipSectionPolicy const& polic
 bool TooltipDisplayBehavior::hidesTooltip(ItemStackBase const& stack) {
     auto config = TooltipDisplayComponent::get(stack);
     return config && config->hideTooltip;
+}
+
+void TooltipDisplayBehavior::appendComponentText(
+    ComponentItem const&               item,
+    ItemStackBase const&               stack,
+    Level&                             level,
+    Bedrock::Safety::RedactableString& text,
+    bool                               showCategory,
+    std::function<void()> const&       native
+) {
+    if (!TooltipDisplayContext::hides(stack, TooltipSection::Attributes)) {
+        native();
+        return;
+    }
+
+    // ComponentItem appends base information, dye, record, then attack damage.
+    item.Item::$appendFormattedHovertext(stack, level, text, showCategory);
+    if (auto* dye = item.getComponent(HashedString("minecraft:dyeable"))) {
+        static_cast<DyeableItemComponent*>(dye)->appendFormattedHovertext(stack, text, showCategory);
+    }
+    if (auto* record = item.getComponent(HashedString("minecraft:record"))) {
+        static_cast<RecordItemComponent*>(record)->appendFormattedHovertext(text);
+    }
 }
 
 Bedrock::Safety::RedactableString TooltipDisplayBehavior::buildText(

@@ -20,6 +20,7 @@ public:
     static bool updateRenderer(InventoryItemRenderer& renderer, PropertyBag const* bag);
 
     static bool usesModel(InventoryItemRenderer const& renderer);
+    static void refreshRendererType(InventoryItemRenderer& renderer);
 };
 
 } // namespace companion

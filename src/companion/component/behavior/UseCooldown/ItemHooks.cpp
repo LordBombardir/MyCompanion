@@ -5,7 +5,6 @@
 #include <mc/deps/core/string/HashedString.h>
 #include <mc/deps/shared_types/item/ItemCooldownType.h>
 #include <mc/world/actor/player/Player.h>
-#include <mc/world/actor/player/PlayerItemInUse.h>
 #include <mc/world/item/ItemStackBase.h>
 #include <mc/world/item/ItemUseMethod.h>
 
@@ -50,37 +49,6 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     origin(category, tickDuration, updateClient);
-}
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    PlayerUseItemCooldownHook,
-    ll::memory::HookPriority::Normal,
-    Player,
-    &Player::$useItem,
-    void,
-    ItemStackBase& item,
-    ItemUseMethod  method,
-    bool           consumeItem
-) {
-    // Snapshot before the last item (and its component NBT) can be consumed.
-    UseCooldownBehavior const cooldown(item);
-    origin(item, method, consumeItem);
-
-    if (method != ItemUseMethod::Attack && method != ItemUseMethod::Unknown) {
-        cooldown.start(*this);
-    }
-}
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    PlayerCompleteUsingItemCooldownHook,
-    ll::memory::HookPriority::Normal,
-    Player,
-    &Player::completeUsingItem,
-    void
-) {
-    // Food/potion completion runs on a later tick, outside GameMode::useItem.
-    UseCooldownContext const context(mItemInUse->mItem.get(), *this);
-    origin();
 }
 
 } // namespace companion

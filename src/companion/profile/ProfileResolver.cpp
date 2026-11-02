@@ -1,4 +1,5 @@
 #include "companion/profile/ProfileResolver.h"
+#include "companion/component/util/Base64Utils.h"
 
 #include "companion/profile/PlayerProfileStore.h"
 
@@ -13,26 +14,7 @@ namespace {
 
 std::optional<Json::Value> decodeProperty(std::string_view value) {
     // Validate before calling LL's decoder, which consumes four characters per iteration.
-    if (value.empty() || value.size() > 1048576 || value.size() % 4 != 0) {
-        return std::nullopt;
-    }
-
-    bool padding = false;
-
-    size_t count = 0;
-    for (unsigned char c : value) {
-        if (c == '=') {
-            padding = true;
-            if (++count > 2) {
-                return std::nullopt;
-            }
-        } else if (
-            padding
-            || !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/')
-        ) {
-            return std::nullopt;
-        }
-    }
+    if (value.size() > 1048576 || !Base64Utils::isValid(value)) return std::nullopt;
 
     auto const json = ll::base64_utils::decode(value);
 

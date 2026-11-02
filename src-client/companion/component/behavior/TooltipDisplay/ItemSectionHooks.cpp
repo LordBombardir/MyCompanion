@@ -4,7 +4,6 @@
 #include <mc/safety/RedactableString.h>
 #include <mc/world/item/ArrowItem.h>
 #include <mc/world/item/FireworksItem.h>
-#include <mc/world/item/GoatHornItem.h>
 #include <mc/world/item/Item.h>
 #include <mc/world/item/ItemStackBase.h>
 #include <mc/world/item/LingeringPotionItem.h>
@@ -144,25 +143,6 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     bool                               showCategory
 ) {
     if (TooltipDisplayContext::hides(stack, TooltipSection::Fireworks)) {
-        Item::$appendFormattedHovertext(stack, level, text, showCategory);
-        return;
-    }
-
-    origin(stack, level, text, showCategory);
-}
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    TooltipGoatHornItemHook,
-    ll::memory::HookPriority::Normal,
-    GoatHornItem,
-    &GoatHornItem::$appendFormattedHovertext,
-    void,
-    ItemStackBase const&               stack,
-    Level&                             level,
-    Bedrock::Safety::RedactableString& text,
-    bool                               showCategory
-) {
-    if (TooltipDisplayContext::hides(stack, TooltipSection::Instrument)) {
         Item::$appendFormattedHovertext(stack, level, text, showCategory);
         return;
     }

@@ -1,4 +1,6 @@
 #include "companion/component/behavior/EnchantmentGlintOverride/GlintBindings.h"
+#include "companion/component/behavior/ItemModel/ItemModelGuiBindings.h"
+#include "companion/component/behavior/LodestoneTracker/LodestoneGuiBindings.h"
 #include "companion/component/behavior/MaxStackSize/StackCountBindings.h"
 #include "companion/component/behavior/Profile/ProfileBindings.h"
 #include "companion/component/behavior/TooltipDisplay/TooltipBindings.h"
@@ -69,11 +71,18 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         bag
     );
 
-    GlintBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
-    StackCountBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
+    bool const changed = [&] {
+        GlintBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
+        StackCountBindings::applyCollection(stack, bindingName, bindingNameHash, bindingNameOverride, bag);
 
-    bool const profileChanged = ProfileBindings::applyToRenderer(stack, bag);
-    return result || profileChanged;
+        bool const profileChanged = ProfileBindings::applyToRenderer(stack, bag);
+        bool const compassChanged = LodestoneGuiBindings::applyToRenderer(stack, bag);
+        bool const visualChanged  = ItemModelGuiBindings::applyToRenderer(stack, bag);
+
+        return profileChanged || compassChanged || visualChanged;
+    }();
+
+    return result || changed;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -116,24 +125,40 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
 
-    GlintBindings::applyCursor(cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
-    StackCountBindings::applyCursor(localPlayer, cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
+    bool const changed = [&] {
+        GlintBindings::applyCursor(cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
+        StackCountBindings::applyCursor(
+            localPlayer,
+            cursorStack,
+            bindingName,
+            bindingNameHash,
+            bindingNameOverride,
+            bag
+        );
 
-    bool profileChanged = false;
-    if (bindingNameHash == StringHash("#inventory_selected_item") || bindingName == "#inventory_selected_item"
-        || bindingNameHash == StringHash("#inventory_selected_banner_patterns")
-        || bindingName == "#inventory_selected_banner_patterns") {
-        profileChanged = ProfileBindings::applyToRenderer(cursorStack, bag);
-    }
+        bool profileChanged = false;
+        bool compassChanged = false;
+        bool visualChanged  = false;
 
-    bool tooltipChanged = false;
-    if (_isContainerScreen()) {
-        auto const& container =
-            static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
-        tooltipChanged = TooltipBindings::apply(container, bindingName, bindingNameOverride, bag);
-    }
+        if (bindingNameHash == StringHash("#inventory_selected_item") || bindingName == "#inventory_selected_item"
+            || bindingNameHash == StringHash("#inventory_selected_banner_patterns")
+            || bindingName == "#inventory_selected_banner_patterns") {
+            profileChanged = ProfileBindings::applyToRenderer(cursorStack, bag);
+            compassChanged = LodestoneGuiBindings::applyToRenderer(cursorStack, bag);
+            visualChanged  = ItemModelGuiBindings::applyToRenderer(cursorStack, bag);
+        }
 
-    return result || profileChanged || tooltipChanged;
+        bool tooltipChanged = false;
+        if (_isContainerScreen()) {
+            auto const& container =
+                static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
+            tooltipChanged = TooltipBindings::apply(container, bindingName, bindingNameOverride, bag);
+        }
+
+        return profileChanged || compassChanged || visualChanged || tooltipChanged;
+    }();
+
+    return result || changed;
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -151,10 +176,13 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     UIPropertyBag&     bag
 ) {
     std::optional<ActiveItemStackGuard> guard;
+    ItemStackBase const*                visualItem = nullptr;
 
     if (_isContainerScreen()) {
         auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
         auto const& item      = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
+
+        visualItem = &item;
         if (!item.isNull()) {
             guard.emplace(&item);
         }
@@ -170,19 +198,27 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         bag
     );
 
-    if (_isContainerScreen()) {
-        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+    bool const changed = [&] {
+        if (_isContainerScreen()) {
+            auto* containerScreen =
+                static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
 
-        auto const& item = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
-        StackCountBindings::applyCollection(&item, bindingName, bindingNameHash, bindingNameOverride, bag);
+            // origin only binds properties; the scoped source stack stays valid.
+            auto const& item = *visualItem;
+            StackCountBindings::applyCollection(&item, bindingName, bindingNameHash, bindingNameOverride, bag);
 
-        bool const profileChanged = ProfileBindings::applyToRenderer(&item, bag);
-        bool const tooltipChanged = TooltipBindings::apply(*containerScreen, bindingName, bindingNameOverride, bag);
+            bool const profileChanged = ProfileBindings::applyToRenderer(&item, bag);
+            bool const compassChanged = LodestoneGuiBindings::applyToRenderer(&item, bag);
+            bool const visualChanged  = ItemModelGuiBindings::applyToRenderer(&item, bag);
+            bool const tooltipChanged = TooltipBindings::apply(*containerScreen, bindingName, bindingNameOverride, bag);
 
-        return result || profileChanged || tooltipChanged;
-    }
+            return profileChanged || compassChanged || visualChanged || tooltipChanged;
+        }
 
-    return result;
+        return false;
+    }();
+
+    return result || changed;
 }
 
 } // namespace companion
