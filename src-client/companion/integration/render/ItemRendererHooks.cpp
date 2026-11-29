@@ -1,5 +1,6 @@
 #include "companion/component/behavior/ItemModel/ItemModelDroppedContext.h"
 #include "companion/component/behavior/ItemModel/ItemModelProjection.h"
+#include "companion/component/behavior/LodestoneTracker/LodestoneDisplayContext.h"
 #include "companion/component/behavior/Profile/ProfileRenderContext.h"
 
 #include <ll/api/memory/Hook.h>
@@ -111,7 +112,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 ) {
     ItemModelDroppedContext const model(actor.mItem.get());
 
-    ProfileRenderContext guard(model.stack(), ProfileRenderSpace::Dropped);
+    ProfileRenderContext const    profile(model.stack(), ProfileRenderSpace::Dropped);
+    LodestoneDisplayContext const lodestone(actor, alpha);
     origin(context, actor, count, scale, alpha, useMatrixAsIs);
 }
 
