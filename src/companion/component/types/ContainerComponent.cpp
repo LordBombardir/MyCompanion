@@ -8,6 +8,22 @@
 #include <set>
 
 namespace companion {
+namespace {
+
+std::optional<std::uint8_t> readNativeSlot(CompoundTag const& item) {
+    auto const* raw = nbt::find(item, "Slot");
+    if (!raw) return std::nullopt;
+
+    // Bedrock stores the unsigned slot index in an NBT byte, whose C++ value is signed.
+    if (raw->getId() == Tag::Byte) return static_cast<std::uint8_t>(raw->get<ByteTag>().data);
+
+    auto const index = nbt::asInteger(*raw);
+    if (!index || *index < 0 || *index > 255) return std::nullopt;
+
+    return static_cast<std::uint8_t>(*index);
+}
+
+} // namespace
 
 ll::Expected<CompoundTagVariant> ContainerComponent::normalize(CompoundTagVariant const& raw) const {
     if (!raw.is_array() || raw.get<ListTag>().size() > 256) {
@@ -86,14 +102,12 @@ std::optional<ContainerContents> ContainerComponent::get(ItemStackBase const& st
     for (auto const& value : items->get<ListTag>()) {
         if (!value.is_object()) continue;
 
-        auto const& tag     = value.get<CompoundTag>();
-        auto const* rawSlot = nbt::find(tag, "Slot");
-
-        auto slot = rawSlot ? nbt::asInteger(*rawSlot) : std::nullopt;
-        if (!slot || *slot < 0 || *slot > 255) continue;
+        auto const& tag  = value.get<CompoundTag>();
+        auto const  slot = readNativeSlot(tag);
+        if (!slot) continue;
 
         auto item = ItemStack::fromTag(tag);
-        if (!item.isNull()) result.mItems.insert_or_assign(static_cast<std::uint8_t>(*slot), std::move(item));
+        if (!item.isNull()) result.mItems.insert_or_assign(*slot, std::move(item));
     }
 
     return result;
@@ -114,13 +128,11 @@ bool ContainerComponent::matchesValue(ItemStackBase const& stack, CompoundTagVar
         if (!entry.is_object()) return false;
         auto const& data = entry.get<CompoundTag>();
 
-        auto const* rawSlot = nbt::find(data, "Slot");
-
-        auto slot = rawSlot ? nbt::asInteger(*rawSlot) : std::nullopt;
-        if (!slot || *slot < 0 || *slot > 255) return false;
+        auto const slot = readNativeSlot(data);
+        if (!slot) return false;
 
         auto item = ItemStack::fromTag(data);
-        if (item.isNull() || !contents.emplace(static_cast<std::uint8_t>(*slot), std::move(item)).second) return false;
+        if (item.isNull() || !contents.emplace(*slot, std::move(item)).second) return false;
     }
 
     for (auto const& entry : wanted) {

@@ -14,7 +14,10 @@ void DamageComponent::apply(ItemStackBase& stack, CompoundTagVariant const& valu
     stack.setDamageValue(static_cast<short>(nbt::asInteger(value).value_or(0)));
 }
 
-void DamageComponent::remove(ItemStackBase& stack) const { stack.setDamageValue(0); }
+void DamageComponent::remove(ItemStackBase& stack) const {
+    ItemComponent::remove(stack);
+    stack.setDamageValue(0);
+}
 
 bool DamageComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto value = nbt::asInteger(expected);

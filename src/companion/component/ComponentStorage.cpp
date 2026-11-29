@@ -79,19 +79,24 @@ void ComponentStorage::set(ItemStackBase& stack, std::string_view id, CompoundTa
 
 void ComponentStorage::remove(ItemStackBase& stack, std::string_view id) {
     auto const normalized = ComponentRegistry::normalizeId(id);
-
-    auto* components = findComponents(stack.mUserData.get());
-    if (!normalized || !components) {
+    if (!normalized || !stack.mUserData) {
         return;
     }
 
-    components->mTags.erase(std::string{*normalized});
-    if (components->mTags.empty()) {
-        stack.mUserData->mTags.erase(std::string{kComponentsKey});
-        if (stack.mUserData->mTags.empty()) {
-            stack.mUserData.reset();
+    std::string const key{*normalized};
+
+    auto& tags = stack.mUserData->mTags;
+    if (auto* components = findComponents(stack.mUserData.get())) {
+        components->mTags.erase(key);
+        if (components->empty()) {
+            tags.erase(std::string{kComponentsKey});
         }
     }
+
+    tags.erase(key);
+    tags.erase("minecraft:" + key);
+
+    if (tags.empty()) stack.mUserData.reset();
 }
 
 } // namespace companion

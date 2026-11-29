@@ -23,12 +23,6 @@ ItemModelProjection::ItemModelProjection(ItemStackBase const& original) {
             } else {
                 if (original.mUserData) mProjected->setUserData(std::make_unique<CompoundTag>(*original.mUserData));
                 ComponentStorage::remove(*mProjected, ItemModelComponent::kId);
-                if (mProjected->mUserData) {
-                    // read() also accepts legacy root aliases. Remove them only
-                    // from the disposable view to avoid projecting it repeatedly.
-                    mProjected->mUserData->mTags.erase("item_model");
-                    mProjected->mUserData->mTags.erase("minecraft:item_model");
-                }
 
                 mProjected->mCount       = original.mCount;
                 mProjected->mShowPickUp  = original.mShowPickUp;

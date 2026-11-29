@@ -12,7 +12,10 @@ void CustomNameComponent::apply(ItemStackBase& stack, CompoundTagVariant const& 
     stack.setCustomName(Bedrock::Safety::RedactableString{TextFormatter::toLegacy(value)});
 }
 
-void CustomNameComponent::remove(ItemStackBase& stack) const { stack.resetHoverName(); }
+void CustomNameComponent::remove(ItemStackBase& stack) const {
+    ItemComponent::remove(stack);
+    stack.resetHoverName();
+}
 
 bool CustomNameComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     if (!stack.mUserData) return false;

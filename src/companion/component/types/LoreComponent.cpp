@@ -45,7 +45,10 @@ void LoreComponent::apply(ItemStackBase& stack, CompoundTagVariant const& value)
     }
 }
 
-void LoreComponent::remove(ItemStackBase& stack) const { stack.clearCustomLore(); }
+void LoreComponent::remove(ItemStackBase& stack) const {
+    ItemComponent::remove(stack);
+    stack.clearCustomLore();
+}
 
 bool LoreComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     if (!expected.is_array()) return false;
