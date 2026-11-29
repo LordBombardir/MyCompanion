@@ -2,6 +2,7 @@
 
 #include "companion/component/behavior/Equippable/EquipmentAccess.h"
 #include "companion/component/types/EquippableComponent.h"
+#include "companion/network/sound/ServerRangedSoundSession.h"
 
 #include <mc/deps/shared_types/legacy/LevelSoundEvent.h>
 #include <mc/sound/SoundEventIdentifier.h>
@@ -23,6 +24,16 @@ bool EquippableBehavior::allowsDurabilityDamage(ItemStackBase const& item) {
 // clang-format off
 void EquippableBehavior::playSoundEvent(Player& player, SoundEvent const& sound, Vec3 const& pos) {
     auto const& id = sound.mSoundId;
+    if (sound.mRange) {
+        if (auto const* event = std::get_if<SharedTypes::Legacy::LevelSoundEvent>(&id)) {
+            ServerRangedSoundSession::play(player, *event, pos, *sound.mRange);
+        } else if (auto const* name = std::get_if<std::string>(&id)) {
+            ServerRangedSoundSession::playResource(player, *name, pos, *sound.mRange);
+        }
+
+        return;
+    }
+
     if (std::holds_alternative<SharedTypes::Legacy::LevelSoundEvent>(id)) {
         player.playPredictiveSynchronizedSound(std::get<SharedTypes::Legacy::LevelSoundEvent>(id), pos, -1, false);
     } else if (std::holds_alternative<std::string>(id)) {

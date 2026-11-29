@@ -8,6 +8,7 @@
 #include <fmt/format.h>
 
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace companion {
@@ -160,8 +161,8 @@ ll::Expected<CompoundTagVariant> EquippableComponent::normalize(CompoundTagVaria
                 soundObj["sound_id"]        = soundIdTag->get<StringTag>();
                 if (auto const* rangeTag = nbt::find(obj, "range")) {
                     auto parsedRange = nbt::toFloat(*rangeTag, "range");
-                    if (!parsedRange) {
-                        return ll::forwardError(parsedRange.error());
+                    if (!parsedRange || !std::isfinite(*parsedRange) || *parsedRange < 0.0f) {
+                        return ll::makeStringError(fmt::format("{}.range: expected a finite non-negative number", key));
                     }
 
                     soundObj["range"] = *parsedRange;
