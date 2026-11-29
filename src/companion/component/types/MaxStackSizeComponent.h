@@ -34,6 +34,7 @@ public:
     [[nodiscard]] std::string_view getId() const override { return kId; }
 
     [[nodiscard]] static std::optional<int> get(ItemStackBase const& stack) { return readInt(stack, kId); }
+    [[nodiscard]] std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
     [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
 };
 

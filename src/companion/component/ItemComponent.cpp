@@ -12,6 +12,11 @@ void ItemComponent::apply(ItemStackBase& stack, CompoundTagVariant const& value)
 
 void ItemComponent::remove(ItemStackBase& stack) const { ComponentStorage::remove(stack, getId()); }
 
+std::optional<CompoundTagVariant> ItemComponent::readValue(ItemStackBase const& stack) const {
+    if (auto const* value = read(stack, getId())) return *value;
+    return std::nullopt;
+}
+
 bool ItemComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto const* raw = read(stack, getId());
     if (!raw) return false;

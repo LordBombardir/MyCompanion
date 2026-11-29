@@ -82,6 +82,21 @@ std::optional<Enchantments> EnchantmentsComponent::get(ItemStackBase const& stac
     return result;
 }
 
+std::optional<CompoundTagVariant> EnchantmentsComponent::readValue(ItemStackBase const& stack) const {
+    auto const enchantments = get(stack);
+    if (!enchantments) return ItemComponent::readValue(stack);
+
+    CompoundTag result;
+    for (auto const& [id, level] : enchantments->mLevels) {
+        auto const name = EnchantmentId::name(id);
+        if (!name.empty()) {
+            result["minecraft:" + std::string(name)] = level;
+        }
+    }
+
+    return CompoundTagVariant{std::move(result)};
+}
+
 bool EnchantmentsComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     if (!expected.is_object()) return false;
 

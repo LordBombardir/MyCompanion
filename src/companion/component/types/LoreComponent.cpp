@@ -50,6 +50,18 @@ void LoreComponent::remove(ItemStackBase& stack) const {
     stack.clearCustomLore();
 }
 
+std::optional<CompoundTagVariant> LoreComponent::readValue(ItemStackBase const& stack) const {
+    auto lines = stack.getCustomLore();
+    if (lines.empty()) return ItemComponent::readValue(stack);
+
+    auto result = CompoundTagVariant::array();
+    for (auto& line : lines) {
+        result.push_back(StringTag{std::move(line)});
+    }
+
+    return result;
+}
+
 bool LoreComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     if (!expected.is_array()) return false;
 

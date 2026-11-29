@@ -22,6 +22,15 @@ void RepairCostComponent::remove(ItemStackBase& stack) const {
 
 std::optional<int> RepairCostComponent::get(ItemStackBase const& stack) { return readInt(stack, kId); }
 
+std::optional<CompoundTagVariant> RepairCostComponent::readValue(ItemStackBase const& stack) const {
+    int const cost = stack.getBaseRepairCost();
+    if (cost != 0 || read(stack, kId) || (stack.mUserData && stack.mUserData->contains("RepairCost"))) {
+        return CompoundTagVariant{IntTag{cost}};
+    }
+
+    return std::nullopt;
+}
+
 bool RepairCostComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto value = nbt::asInteger(expected);
     return value && stack.getBaseRepairCost() == *value;

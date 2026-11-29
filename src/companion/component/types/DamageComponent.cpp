@@ -19,6 +19,14 @@ void DamageComponent::remove(ItemStackBase& stack) const {
     stack.setDamageValue(0);
 }
 
+std::optional<CompoundTagVariant> DamageComponent::readValue(ItemStackBase const& stack) const {
+    if (stack.isDamageableItem() || (stack.mUserData && stack.mUserData->contains("Damage"))) {
+        return CompoundTagVariant{IntTag{stack.getDamageValue()}};
+    }
+
+    return ItemComponent::readValue(stack);
+}
+
 bool DamageComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto value = nbt::asInteger(expected);
     return value && stack.getDamageValue() == *value;

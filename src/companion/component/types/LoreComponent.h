@@ -37,6 +37,7 @@ public:
     void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
 
     void               remove(ItemStackBase& stack) const override;
+    [[nodiscard]] std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
     [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
 };
 

@@ -113,6 +113,11 @@ std::optional<ContainerContents> ContainerComponent::get(ItemStackBase const& st
     return result;
 }
 
+std::optional<CompoundTagVariant> ContainerComponent::readValue(ItemStackBase const& stack) const {
+    if (auto const* items = ContainerItemData::get(stack, "Items")) return *items;
+    return ItemComponent::readValue(stack);
+}
+
 bool ContainerComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto const* native = ContainerItemData::get(stack, "Items");
     if (!native || !native->is_array() || !expected.is_array()) return false;

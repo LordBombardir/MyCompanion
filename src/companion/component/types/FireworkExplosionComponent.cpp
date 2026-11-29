@@ -51,6 +51,17 @@ std::optional<FireworkExplosion> FireworkExplosionComponent::get(ItemStackBase c
     return parsed ? std::optional(std::move(*parsed)) : std::nullopt;
 }
 
+std::optional<CompoundTagVariant> FireworkExplosionComponent::readValue(ItemStackBase const& stack) const {
+    auto const* native = stack.mUserData ? nbt::find(*stack.mUserData, "FireworksItem") : nullptr;
+
+    auto stored = ItemComponent::readValue(stack);
+    if (native && (!stored || !matchesValue(stack, *stored))) {
+        return *native;
+    }
+
+    return stored;
+}
+
 bool FireworkExplosionComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     if (!stack.mUserData) return false;
 

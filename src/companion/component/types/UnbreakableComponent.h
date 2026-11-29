@@ -1,6 +1,7 @@
 #pragma once
 
 #include "companion/component/ItemComponent.h"
+#include "companion/component/util/NbtUtils.h"
 
 #include <mc/world/item/ItemStackBase.h>
 
@@ -40,6 +41,14 @@ public:
     void remove(ItemStackBase& stack) const override {
         UnitComponent::remove(stack);
         stack.setUnbreakable(false);
+    }
+
+    [[nodiscard]] std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override {
+        if (auto const* flag = stack.mUserData ? nbt::find(*stack.mUserData, "Unbreakable") : nullptr) {
+            if (nbt::asInteger(*flag).value_or(0) != 0) return CompoundTagVariant::object();
+            return std::nullopt;
+        }
+        return ItemComponent::readValue(stack);
     }
 
     [[nodiscard]] static bool has(ItemStackBase const& stack) { return isPresent(stack, kId); }

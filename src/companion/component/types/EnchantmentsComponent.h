@@ -51,6 +51,7 @@ public:
     void remove(ItemStackBase& stack) const override;
 
     [[nodiscard]] static std::optional<Enchantments> get(ItemStackBase const& stack);
+    [[nodiscard]] std::optional<CompoundTagVariant>  readValue(ItemStackBase const& stack) const override;
     [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
 };
 

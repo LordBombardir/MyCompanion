@@ -41,11 +41,27 @@
 #include "companion/component/types/UnbreakableComponent.h"
 #include "companion/component/types/UseCooldownComponent.h"
 
+#include <mc/world/item/ItemLockHelper.h>
+#include <mc/world/item/ItemStackBase.h>
+#include <mc/world/level/block/BlockType.h>
+
 namespace companion {
 
 namespace {
 constexpr std::string_view kMinecraftNamespace = "minecraft:";
 constexpr std::string_view kCompanionNamespace = "mycompanion:";
+
+void appendBlockFilter(CompoundTag& components, std::string_view id, std::vector<BlockType const*> const& blocks) {
+    if (blocks.empty()) return;
+
+    auto names = CompoundTagVariant::array();
+    for (auto const* block : blocks) {
+        if (block) names.push_back(StringTag{block->getTypeName()});
+    }
+    CompoundTag filter;
+    filter["blocks"] = std::move(names);
+    components[id]   = std::move(filter);
+}
 } // namespace
 
 ComponentRegistry& ComponentRegistry::getInstance() {
@@ -107,6 +123,32 @@ ItemComponent const* ComponentRegistry::find(std::string_view id) const {
 
     auto const it = mComponents.find(*normalized);
     return it == mComponents.end() ? nullptr : it->second.get();
+}
+
+CompoundTag ComponentRegistry::readStack(ItemStackBase const& stack) const {
+    CompoundTag result;
+    for (auto const& [id, component] : mComponents) {
+        if (auto value = component->readValue(stack)) {
+            result["minecraft:" + id] = std::move(*value);
+        }
+    }
+
+    appendBlockFilter(result, "minecraft:can_place_on", stack.mCanPlaceOn);
+    appendBlockFilter(result, "minecraft:can_destroy", stack.mCanDestroy);
+
+    auto const lockMode = ItemLockHelper::getItemLockMode(stack);
+    if (lockMode == ItemLockMode::LockInSlot || lockMode == ItemLockMode::LockInInventory) {
+        CompoundTag lock;
+        lock["mode"] = std::string{lockMode == ItemLockMode::LockInSlot ? "lock_in_slot" : "lock_in_inventory"};
+
+        result["minecraft:item_lock"] = std::move(lock);
+    }
+
+    if (ItemLockHelper::shouldKeepOnDeath(stack)) {
+        result["minecraft:keep_on_death"] = CompoundTagVariant::object();
+    }
+
+    return result;
 }
 
 std::optional<std::string_view> ComponentRegistry::normalizeId(std::string_view id) {

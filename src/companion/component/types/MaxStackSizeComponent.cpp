@@ -9,6 +9,11 @@
 
 namespace companion {
 
+std::optional<CompoundTagVariant> MaxStackSizeComponent::readValue(ItemStackBase const& stack) const {
+    if (stack.isNull()) return std::nullopt;
+    return CompoundTagVariant{IntTag{stack.getMaxStackSize()}};
+}
+
 bool MaxStackSizeComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto value = nbt::asInteger(expected);
     if (!value || stack.isNull()) return false;

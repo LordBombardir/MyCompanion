@@ -32,6 +32,8 @@ public:
 
     [[nodiscard]] bool contains(std::string_view id) const { return find(id) != nullptr; }
 
+    [[nodiscard]] CompoundTag readStack(ItemStackBase const& stack) const;
+
     // Strips the "minecraft:" namespace; std::nullopt for other namespaces or empty ids.
     [[nodiscard]] static std::optional<std::string_view> normalizeId(std::string_view id);
 

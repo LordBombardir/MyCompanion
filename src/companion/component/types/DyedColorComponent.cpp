@@ -46,6 +46,14 @@ std::optional<std::uint32_t> DyedColorComponent::get(ItemStackBase const& stack)
     return number ? std::optional(static_cast<std::uint32_t>(*number) & 0xFFFFFFu) : std::nullopt;
 }
 
+std::optional<CompoundTagVariant> DyedColorComponent::readValue(ItemStackBase const& stack) const {
+    if (auto const rgb = get(stack)) {
+        return CompoundTagVariant{IntTag{static_cast<int>(*rgb)}};
+    }
+
+    return ItemComponent::readValue(stack);
+}
+
 bool DyedColorComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto wanted = nbt::asInteger(expected);
     auto actual = get(stack);

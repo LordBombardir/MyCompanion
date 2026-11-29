@@ -17,6 +17,20 @@ void CustomNameComponent::remove(ItemStackBase& stack) const {
     stack.resetHoverName();
 }
 
+std::optional<CompoundTagVariant> CustomNameComponent::readValue(ItemStackBase const& stack) const {
+    if (stack.mUserData) {
+        auto const* display = nbt::find(*stack.mUserData, "display");
+        if (display && display->is_object()) {
+            auto const* name = nbt::find(display->get<CompoundTag>(), "Name");
+            if (name && name->is_string()) {
+                return CompoundTagVariant{stack.getCustomName()};
+            }
+        }
+    }
+
+    return ItemComponent::readValue(stack);
+}
+
 bool CustomNameComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     if (!stack.mUserData) return false;
 

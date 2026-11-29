@@ -107,6 +107,16 @@ std::optional<ContainerLoot> ContainerLootComponent::get(ItemStackBase const& st
     return ContainerLoot{table->get<StringTag>(), static_cast<int>(*number)};
 }
 
+std::optional<CompoundTagVariant> ContainerLootComponent::readValue(ItemStackBase const& stack) const {
+    auto loot = get(stack);
+    if (!loot) return ItemComponent::readValue(stack);
+
+    CompoundTag result;
+    result["loot_table"] = std::move(loot->mLootTable);
+    result["seed"]       = loot->mSeed;
+    return CompoundTagVariant{std::move(result)};
+}
+
 bool ContainerLootComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     if (!expected.is_object()) return false;
 

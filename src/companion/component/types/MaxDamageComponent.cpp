@@ -9,6 +9,17 @@
 
 namespace companion {
 
+std::optional<CompoundTagVariant> MaxDamageComponent::readValue(ItemStackBase const& stack) const {
+    if (stack.isNull() || !stack.mItem) return std::nullopt;
+
+    ActiveItemStackGuard const guard(&stack);
+
+    int const maximum = stack.mItem->getMaxDamage();
+    if (maximum <= 0) return std::nullopt;
+
+    return CompoundTagVariant{IntTag{maximum}};
+}
+
 bool MaxDamageComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto value = nbt::asInteger(expected);
     if (!value || stack.isNull() || !stack.mItem) return false;

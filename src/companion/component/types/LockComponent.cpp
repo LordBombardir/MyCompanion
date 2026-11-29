@@ -29,6 +29,11 @@ std::optional<ItemPredicate> LockComponent::get(ItemStackBase const& stack) {
     return predicate ? std::optional<ItemPredicate>{std::move(*predicate)} : std::nullopt;
 }
 
+std::optional<CompoundTagVariant> LockComponent::readValue(ItemStackBase const& stack) const {
+    if (auto const* tag = ContainerItemData::get(stack, kBlockTag)) return *tag;
+    return ItemComponent::readValue(stack);
+}
+
 bool LockComponent::matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const {
     auto const* raw = ContainerItemData::get(stack, kBlockTag);
     if (!raw) raw = read(stack, kId);
