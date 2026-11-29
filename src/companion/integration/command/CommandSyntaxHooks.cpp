@@ -2,6 +2,7 @@
 #include "companion/component/util/NbtUtils.h"
 
 #include <cctype>
+#include <charconv>
 #include <ll/api/memory/Hook.h>
 #include <mc/deps/json/FastWriter.h>
 #include <mc/deps/json/Reader.h>
@@ -10,6 +11,7 @@
 #include <mc/deps/nbt/CompoundTag.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
 #include <mc/server/commands/CommandRegistry.h>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -32,6 +34,24 @@ std::string_view trim(std::string_view sv) {
 
 bool isIdentifierChar(char c) {
     return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == ':' || c == '.' || c == '/';
+}
+
+bool readOptionalInteger(std::string_view& input, int& value) {
+    if (input.empty()) return true;
+
+    auto token = input.substr(0, input.find_first_of(" \t\n\r\f\v"));
+
+    input = trim(input.substr(token.size()));
+    if (token.starts_with('+')) {
+        token.remove_prefix(1);
+        if (token.empty() || token.starts_with('-')) {
+            return false;
+        }
+    }
+
+    auto const* end    = token.data() + token.size();
+    auto const  parsed = std::from_chars(token.data(), end, value);
+    return parsed.ec == std::errc{} && parsed.ptr == end;
 }
 
 std::optional<std::string> rewriteCommandIfComponentSyntax(std::string const& in) {
@@ -273,38 +293,27 @@ std::optional<std::string> rewriteCommandIfComponentSyntax(std::string const& in
     int amount = 1;
     int data   = 0;
 
-    if (!suffix.empty()) {
-        size_t           bracePos  = suffix.find('{');
-        std::string_view tokenPart = (bracePos != std::string_view::npos) ? trim(suffix.substr(0, bracePos)) : suffix;
+    auto const bracePos = suffix.find('{');
 
-        if (!tokenPart.empty()) {
-            size_t           spacePos = tokenPart.find_first_of(" \t");
-            std::string_view amountStr =
-                (spacePos != std::string_view::npos) ? tokenPart.substr(0, spacePos) : tokenPart;
-            try {
-                amount = std::stoi(std::string(amountStr));
-            } catch (...) {}
+    auto tokens = trim(suffix.substr(0, bracePos));
+    if (!readOptionalInteger(tokens, amount) || !readOptionalInteger(tokens, data) || !tokens.empty()) {
+        return std::nullopt;
+    }
 
-            if (spacePos != std::string_view::npos) {
-                std::string_view dataStr = trim(tokenPart.substr(spacePos + 1));
-                if (!dataStr.empty()) {
-                    try {
-                        data = std::stoi(std::string(dataStr));
-                    } catch (...) {}
-                }
-            }
+    if (bracePos != std::string_view::npos) {
+        auto const existingText = suffix.substr(bracePos);
+        // Bedrock's Json::Reader may accept a valid root followed by extra tokens.
+        if (!nlohmann::json::accept(existingText, /*ignore_comments=*/true)) return std::nullopt;
+
+        Json::Value existing;
+        if (!Json::Reader().parse(existingText.data(), existingText.data() + existingText.size(), existing, false)
+            || !existing.isObject()) {
+            return std::nullopt;
         }
 
-        if (bracePos != std::string_view::npos) {
-            std::string  existingJsonStr(suffix.substr(bracePos));
-            Json::Value  existingJson;
-            Json::Reader reader;
-            if (reader.parse(existingJsonStr, existingJson, false) && existingJson.isObject()) {
-                for (auto const& name : existingJson.getMemberNames()) {
-                    if (!ourJson.isMember(name) && !ourTag.mTags.contains(name)) {
-                        ourJson[name] = existingJson[name];
-                    }
-                }
+        for (auto const& name : existing.getMemberNames()) {
+            if (!ourJson.isMember(name) && !ourTag.mTags.contains(name)) {
+                ourJson[name] = existing[name];
             }
         }
     }
