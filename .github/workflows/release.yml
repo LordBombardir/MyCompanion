@@ -92,7 +92,8 @@ jobs:
           path: artifact
 
       - run: |
-          cp CHANGELOG.md LICENSE README.md artifact/
+          cp CHANGELOG.md LICENSE README.md README.ru.md artifact/
+          cp -r docs artifact/
 
       - run: |
           zip -r ../${{ github.event.repository.name }}-${{ github.event.release.tag_name }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64.zip *
