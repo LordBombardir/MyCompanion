@@ -64,11 +64,6 @@ void ProfileBlockData::save(BlockActor const& actor, CompoundTag& tag) {
     }
 }
 
-void ProfileBlockData::clear() {
-    std::scoped_lock lock(sMutex);
-    sProfiles.clear();
-}
-
 bool ProfileBlockData::saveItemData(BlockActor const& actor, CompoundTag& tag) {
     auto profile = get(&actor);
     if (!profile) return false;

@@ -20,9 +20,9 @@ ll::Expected<> initPlatform() {
 }
 
 ll::Expected<> disablePlatform() {
-    disableClientProfiles();
-
     restoreHeadBlockRenderPatch();
+
+    disableClientProfiles();
     return {};
 }
 

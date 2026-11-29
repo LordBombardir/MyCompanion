@@ -1,7 +1,6 @@
 #include "companion/component/behavior/Profile/ProfileRuntime.h"
 
 #include "companion/Main.h"
-#include "companion/component/behavior/Profile/ProfileBlockData.h"
 #include "companion/component/behavior/Profile/ProfileSync.h"
 #include "companion/profile/PlayerProfileStore.h"
 #include "companion/profile/ProfileGeometry.h"
@@ -245,7 +244,6 @@ void disableProfileRuntime() {
     sJoinListener.reset();
     clearProfileSubscribers();
 
-    ProfileBlockData::clear();
     PlayerProfileStore::getInstance().close();
 }
 

@@ -6,5 +6,6 @@ namespace companion {
 
 ll::Expected<> registerGliderHook();
 void           unregisterGliderHook();
+[[nodiscard]] bool isGliderRuntimeEnabled();
 
 } // namespace companion

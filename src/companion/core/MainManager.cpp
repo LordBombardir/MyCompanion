@@ -8,7 +8,10 @@ namespace companion {
 
 ll::Expected<> MainManager::initModWhileLoading([[maybe_unused]] ll::mod::NativeMod& mod) {
     ComponentRegistry::getInstance().registerBuiltins();
+    return {};
+}
 
+ll::Expected<> MainManager::initModWhileEnabling([[maybe_unused]] ll::mod::NativeMod& mod) {
     if (auto res = RuntimeManager::init(); !res) {
         return res;
     }
@@ -20,8 +23,6 @@ ll::Expected<> MainManager::initModWhileLoading([[maybe_unused]] ll::mod::Native
 
     return {};
 }
-
-ll::Expected<> MainManager::initModWhileEnabling([[maybe_unused]] ll::mod::NativeMod& mod) { return {}; }
 
 ll::Expected<> MainManager::disableMod() {
     auto platformRes = disablePlatform();

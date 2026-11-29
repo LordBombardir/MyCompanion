@@ -1,3 +1,4 @@
+#include "companion/component/behavior/Glider/GliderHooks.h"
 #include "companion/component/types/GliderComponent.h"
 #include "companion/component/types/MaxDamageComponent.h"
 
@@ -19,7 +20,7 @@ LL_AUTO_TYPE_STATIC_HOOK(
         return true;
     }
 
-    if (!item.isNull() && item.mCount > 0 && item.mItem && GliderComponent::has(item)) {
+    if (isGliderRuntimeEnabled() && !item.isNull() && item.mCount > 0 && item.mItem && GliderComponent::has(item)) {
         if (!item.isDamageableItem()) {
             return true;
         }

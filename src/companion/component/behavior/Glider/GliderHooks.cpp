@@ -1,10 +1,12 @@
 #include "companion/component/behavior/Glider/GliderHooks.h"
 
+#include "companion/Main.h"
 #include "companion/component/behavior/Equippable/SlotUtils.h"
 #include "companion/component/types/EquippableComponent.h"
 #include "companion/component/types/GliderComponent.h"
 #include "companion/component/types/MaxDamageComponent.h"
 
+#include <atomic>
 #include <cstdint>
 #include <mc/deps/ecs/gamerefs_entity/GameRefsEntity.h>
 #include <mc/deps/game_refs/GameRefs.h>
@@ -31,6 +33,8 @@
 namespace companion {
 
 namespace {
+
+std::atomic_bool sGliderEnabled{false};
 
 bool canItemGlide(ItemStackBase const& stack, SharedTypes::Legacy::EquipmentSlot currentSlot) {
     if (stack.isNull() || stack.mCount == 0 || !stack.mItem) {
@@ -116,6 +120,8 @@ void updateCustomGlidersDurability(Mob& mob) {
 
 } // namespace
 
+bool isGliderRuntimeEnabled() { return sGliderEnabled.load(); }
+
 LL_AUTO_TYPE_INSTANCE_HOOK(
     PlayerTryStartGlidingHook,
     ll::memory::HookPriority::Normal,
@@ -127,7 +133,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         return true;
     }
 
-    if (hasGliderEquipped(*this)) {
+    if (isGliderRuntimeEnabled() && hasGliderEquipped(*this)) {
         if (!isOnGround() && !isInWater() && !getVehicle() && !isFlying()
             && (getPlayerGameType() != GameType::Spectator)) {
             startGliding();
@@ -146,7 +152,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     void
 ) {
     origin();
-    if (getStatusFlag(ActorFlags::Gliding)) {
+    if (isGliderRuntimeEnabled() && getStatusFlag(ActorFlags::Gliding)) {
         updateCustomGlidersDurability(*this);
     }
 }
@@ -164,7 +170,7 @@ LL_STATIC_HOOK(
     EntityContext& entity,
     bool           canGlide
 ) {
-    if (!canGlide) {
+    if (!canGlide && isGliderRuntimeEnabled()) {
         if (Actor* actor = Actor::tryGetFromEntity(entity, false)) {
             if (hasGliderEquipped(*actor)) canGlide = true;
         }
@@ -231,7 +237,11 @@ static void* findSetCanGlide() {
 }
 
 ll::Expected<> registerGliderHook() {
-    if (sSetCanGlideHooked) return {};
+    if (sSetCanGlideHooked) {
+        sGliderEnabled = true;
+        return {};
+    }
+
     void* target = findSetCanGlide();
     if (!target) {
         // if dynamic search failed
@@ -248,9 +258,10 @@ ll::Expected<> registerGliderHook() {
     }
 
     if (!target) {
-        return ll::makeStringError(
-            "Could not resolve setCanGlide (dynamic search and signature failed); full Java glider disabled"
+        Main::getInstance().getSelf().getLogger().warn(
+            "Could not resolve setCanGlide (dynamic search and signature failed); glider disabled"
         );
+        return {};
     }
 
     sSetCanGlideTarget = target;
@@ -258,17 +269,27 @@ ll::Expected<> registerGliderHook() {
     int const status = SetCanGlideHook::hook();
     if (status == 0) {
         sSetCanGlideHooked = true;
+        sGliderEnabled     = true;
         return {};
     }
 
-    return ll::makeStringError(fmt::format("Failed to hook setCanGlide (code: {}); full Java glider disabled", status));
+    sSetCanGlideTarget = nullptr;
+    Main::getInstance().getSelf().getLogger().warn("Failed to hook setCanGlide (code: {}); glider disabled", status);
+    return {};
 }
 
 void unregisterGliderHook() {
-    if (sSetCanGlideHooked) {
-        SetCanGlideHook::unhook();
-        sSetCanGlideHooked = false;
+    sGliderEnabled = false;
+    if (!sSetCanGlideHooked) return;
+
+    int const status = SetCanGlideHook::unhook();
+    if (status != 0) {
+        Main::getInstance().getSelf().getLogger().warn("Failed to unhook setCanGlide (code: {})", status);
+        return;
     }
+
+    sSetCanGlideHooked = false;
+    sSetCanGlideTarget = nullptr;
 }
 
 } // namespace companion
