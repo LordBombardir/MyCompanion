@@ -103,7 +103,7 @@ ll::Expected<ItemPredicate> ItemPredicate::parse(CompoundTagVariant const& raw, 
     }
 
     if (auto const* count = nbt::find(tag, "count")) {
-        result.mCount.emplace();
+        result.mCount = CountRange{};
         if (count->is_object()) {
             for (auto const& [key, value] : count->get<CompoundTag>().mTags) {
                 if (key != "min" && key != "max") return ll::makeStringError("lock.count: unknown bound " + key);
