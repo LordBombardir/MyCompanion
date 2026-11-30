@@ -45,6 +45,15 @@ target("MyCompanion")
     set_kind("shared")
     set_symbols("debug")
 
+    -- Prelink receives every object on its Windows command line. Xmake normally
+    -- appends target/platform/arch/mode; use a shorter, explicit variant layout.
+    local variant = get_config("target_type") == "client" and "c" or "s"
+    local mode = get_config("mode") or "release"
+    local mode_dir = mode == "release" and "r" or (mode == "debug" and "d" or mode)
+    set_objectdir(path.join("$(builddir)", "o" .. variant .. mode_dir, "$(arch)"))
+    set_policy("build.intermediate_directory", false)
+    set_targetdir(path.join("$(builddir)", "$(plat)", "$(arch)", "$(mode)"))
+
     set_languages("c++20")
     add_defines("_HAS_CXX23=1")
 
