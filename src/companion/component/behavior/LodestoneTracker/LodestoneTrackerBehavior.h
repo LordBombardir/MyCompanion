@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ll/api/Expected.h>
+
 #include <optional>
 #include <string>
 
@@ -11,6 +13,9 @@ class Level;
 class Player;
 
 namespace companion {
+
+ll::Expected<> registerLodestoneLinkHook();
+void           unregisterLodestoneLinkHook();
 
 class LodestoneTrackerBehavior final {
 public:

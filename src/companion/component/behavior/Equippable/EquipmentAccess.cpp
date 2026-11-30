@@ -2,6 +2,7 @@
 
 #include "companion/component/behavior/Equippable/SlotUtils.h"
 
+#include <ll/api/memory/Signature.h>
 #include <mc/entity/components_json_legacy/ContainerComponent.h>
 #include <mc/world/actor/Actor.h>
 #include <mc/world/actor/player/Player.h>
@@ -24,7 +25,13 @@ bool EquipmentAccess::hasSaddleSlot(Actor const& actor) {
         return false;
     }
 
-    auto const* allowed = actor.tryGetEquippableSlotAllowedItems(0);
+    using namespace ll::memory_literals;
+    using GetAllowedItems = std::vector<ItemDescriptor> const* (*)(Actor const&, int);
+    // TODO: Request MCAPI for Actor::tryGetEquippableSlotAllowedItems.
+    static auto const getAllowedItems = reinterpret_cast<GetAllowedItems>(
+        "4C 8B 41 10 8B 49 18 49 8B 40 48 4D 8B 48 50 49 29 C1 49 C1 E9 03 41 FF C9 41 81 E1 44 4E F6 88"_sig.resolve()
+    );
+    auto const* allowed = getAllowedItems ? getAllowedItems(actor, 0) : nullptr;
     if (!allowed || allowed->empty()) {
         return false;
     }

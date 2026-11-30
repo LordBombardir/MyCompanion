@@ -1,8 +1,8 @@
 #include "companion/component/behavior/Food/FoodBehavior.h"
+#include "companion/interop/NativeInstantBuff.h"
 
 #include <mc/deps/shared_types/legacy/Difficulty.h>
 #include <mc/world/actor/player/Player.h>
-#include <mc/world/attribute/AttributeBuff.h>
 #include <mc/world/attribute/AttributeInstance.h>
 #include <mc/world/attribute/AttributeInstanceConstRef.h>
 #include <mc/world/attribute/MutableAttributeWithContext.h>
@@ -17,17 +17,6 @@
 #include <limits>
 
 namespace companion {
-
-namespace {
-
-class SaturationBuff final : public AttributeBuff {
-public:
-    explicit SaturationBuff(float amount) : AttributeBuff(amount, 2, AttributeBuffType::Unknown) {}
-    [[nodiscard]] bool isInstantaneous() const override { return true; }
-    [[nodiscard]] bool isSerializable() const override { return false; }
-};
-
-} // namespace
 
 bool FoodBehavior::canEat(Player const& player, Food const& food) {
     if (!player.isAlive() || player.getPlayerGameType() == GameType::Spectator) return false;
@@ -48,16 +37,16 @@ void FoodBehavior::addSaturation(Player& player, float amount) {
     if (!attribute.mContext->mAttributeMap) return;
 
     if (auto* instance = attribute.mInstance->mPtr) {
-        instance->addBuff(SaturationBuff{amount}, attribute.mContext);
+        (void)addInstantBuff(*instance, attribute.mContext, amount, AttributeBuffType::Unknown);
     }
 }
 
-bool FoodBehavior::tryStartUse(ItemOnUseResult& result, ItemStack& item, Player& player) {
+bool FoodBehavior::tryStartUse(ItemOnUseResult& result, ItemStack& item, Player& player, HandSlot hand) {
     auto const food = FoodComponent::get(item);
     if (!food) return false;
 
     if (!item.isNull() && canEat(player, *food)) {
-        player.startUsingItem(item, item.mItem->getMaxUseDuration(&item));
+        player.startUsingItem(item, item.mItem->getMaxUseDuration(&item), hand);
         result.mWasUsed           = true;
         result.mStartUsingHandled = true;
     }

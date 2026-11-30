@@ -15,6 +15,11 @@ namespace companion {
 // image records through this protocol.
 class ProfileRequestPacket final : public ll::network::PacketBase<ProfileRequestPacket> {
 public:
+    static constexpr std::string_view CustomPacketId{"mycompanion:profile_request"};
+    static constexpr uint             PacketVersion{1};
+    static constexpr auto             Side = ll::network::PacketSide::Server;
+    static constexpr bool             Optional{true};
+
     static constexpr size_t kMaxProfileBytes = 1024 * 1024;
 
     uint64_t    mRequestId = 0;
@@ -27,6 +32,11 @@ public:
 
 class ProfileResponsePacket final : public ll::network::PacketBase<ProfileResponsePacket> {
 public:
+    static constexpr std::string_view CustomPacketId{"mycompanion:profile_response"};
+    static constexpr uint             PacketVersion{1};
+    static constexpr auto             Side = ll::network::PacketSide::Client;
+    static constexpr bool             Optional{true};
+
     static constexpr uint32_t kChunkBytes = ProfileTransfer::kChunkBytes;
     static constexpr uint32_t kMaxBytes   = ProfileTransfer::kMaxBytes;
 

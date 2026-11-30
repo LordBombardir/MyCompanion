@@ -1,4 +1,5 @@
 #include "companion/component/behavior/KineticWeapon/KineticItemTransformContext.h"
+#include "companion/interop/ActorFrameAlpha.h"
 
 #include "companion/component/behavior/KineticWeapon/KineticAnimationState.h"
 
@@ -26,7 +27,7 @@ KineticItemTransformContext::KineticItemTransformContext(
     }
 
     try {
-        auto const motion = KineticAnimationState::motion(actor, &item, context.getFrameAlpha(actor));
+        auto const motion = KineticAnimationState::motion(actor, &item, actorFrameAlpha(context, actor));
         if (!motion) return;
 
         ScreenContext& screen = context.mScreenContext;

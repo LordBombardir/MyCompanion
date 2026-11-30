@@ -79,7 +79,7 @@ bool KineticWeaponBehavior::afterNativeUse(ItemStack const& before, ItemStack& s
     auto const owner = player.getEntityContext().getWeakRef();
 
     ItemStack const source(stack);
-    player.startUsingItem(source, kUseDuration);
+    player.startUsingItem(source, kUseDuration, hand);
 
     auto alive = owner.tryUnwrap();
     if (!alive || &*alive != &player || alive->mRemoved) {

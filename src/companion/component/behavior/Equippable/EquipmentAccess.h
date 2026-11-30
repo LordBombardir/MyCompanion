@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ll/api/Expected.h>
 #include <mc/deps/shared_types/legacy/EquipmentSlot.h>
 
 class Actor;
@@ -7,6 +8,9 @@ class ContainerScreenContext;
 class ItemStack;
 
 namespace companion {
+
+ll::Expected<> registerSaddleChangedHook();
+void           unregisterSaddleChangedHook();
 
 class EquipmentAccess final {
 public:

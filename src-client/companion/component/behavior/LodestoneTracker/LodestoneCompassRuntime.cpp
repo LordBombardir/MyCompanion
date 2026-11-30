@@ -26,7 +26,11 @@ LodestoneCompassFrames              sFrames;
 ll::Expected<> enableLodestoneCompassRuntime() {
     if (sEnabled) return {};
 
-    if (auto result = registerLodestoneDisplayHook(); !result) return result;
+    if (auto result = registerLodestoneFrameHooks(); !result) return result;
+    if (auto result = registerLodestoneDisplayHook(); !result) {
+        unregisterLodestoneFrameHooks();
+        return result;
+    }
 
     try {
         auto& bus = ll::event::EventBus::getInstance();
@@ -57,6 +61,7 @@ void disableLodestoneCompassRuntime() {
 
     sListeners.clear();
     unregisterLodestoneDisplayHook();
+    unregisterLodestoneFrameHooks();
     sFrames.clear();
 }
 

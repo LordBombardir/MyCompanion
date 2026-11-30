@@ -1,7 +1,9 @@
 #include "companion/component/behavior/LodestoneTracker/LodestoneTargetResolver.h"
 
 #include "companion/component/util/Identifier.h"
+#include "companion/interop/NativeMember.h"
 
+#include <ll/api/memory/Signature.h>
 #include <mc/world/level/BlockPos.h>
 #include <mc/world/level/BlockSource.h>
 #include <mc/world/level/ChunkBlockPos.h>
@@ -40,7 +42,15 @@ std::optional<std::string> LodestoneTargetResolver::dimensionIdentifier(Level co
     if (static_cast<int>(dimension) == static_cast<int>(VanillaDimensions::Nether())) return "minecraft:nether";
     if (static_cast<int>(dimension) == static_cast<int>(VanillaDimensions::TheEnd())) return "minecraft:the_end";
 
-    auto name = level.getDimensionManager().getDimensionIdentifier(dimension);
+    using namespace ll::memory_literals;
+    using GetIdentifier = std::string (DimensionManager::*)(DimensionType) const;
+    // TODO: Request MCAPI for DimensionManager::getDimensionIdentifier.
+    static void* const entry =
+        "55 41 56 56 57 53 48 81 EC B0 00 00 00 48 8D AC 24 80 00 00 00 66 44 0F 7F 4D 20 66 44 0F 7F 45 10"_sig
+            .resolve();
+    if (!entry) return std::nullopt;
+
+    auto name = (level.getDimensionManager().*nativeMember<GetIdentifier>(entry))(dimension);
     if (!Identifier::isValid(name)) return std::nullopt;
     if (name.find(':') == std::string::npos) name.insert(0, "minecraft:");
     return name;
@@ -58,10 +68,10 @@ LodestoneTargetState LodestoneTargetResolver::query(Level& level, LodestoneTrack
     BlockPos const position(target.mPos[0], target.mPos[1], target.mPos[2]);
     // Keep the chunk pinned while reading it. getAvailableChunk rejects chunks
     // that are missing or still being generated/loaded.
-    auto chunk = dimension->getChunkSource().getAvailableChunk(ChunkPos(position));
+    auto& region = dimension->getBlockSourceFromMainChunkSource();
+    auto  chunk  = region.getChunkSource().getAvailableChunk(ChunkPos(position));
     if (!chunk) return LodestoneTargetState::Unavailable;
 
-    auto const& region = dimension->getBlockSourceFromMainChunkSource();
     if (position.y < region.getMinHeight() || position.y >= region.getMaxHeight()) return LodestoneTargetState::Missing;
 
     auto const& block = chunk->getBlock(ChunkBlockPos(position, region.getMinHeight()));

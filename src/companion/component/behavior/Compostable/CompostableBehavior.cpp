@@ -2,15 +2,18 @@
 
 #include "companion/component/types/CompostableComponent.h"
 
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/util/Random.h>
 #include <mc/world/item/ItemStack.h>
 #include <mc/world/level/BlockSource.h>
 #include <mc/world/level/Level.h>
 #include <mc/world/level/block/Block.h>
-#include <mc/world/level/block/VanillaStates.h>
 #include <mc/world/level/block/states/BlockStateVariant.h>
 
 namespace companion {
+namespace {
+constexpr auto kComposterFillLevel = HashedString::computeHash("composter_fill_level");
+}
 
 std::optional<int> CompostableBehavior::addItems(
     ItemStack const&      item,
@@ -30,7 +33,7 @@ std::optional<int> CompostableBehavior::addItems(
         auto const& current = region.getBlock(pos);
         if (current.getTypeName() != "minecraft:composter") break;
 
-        auto const level = current.getState<int>(VanillaStates::ComposterFillLevel());
+        auto const level = current.getState<int>(kComposterFillLevel);
         if (!level || *level < 0 || *level >= 7) break;
 
         int const roll   = component->usesRandom(*level) ? region.getLevel().getRandom().nextInt(100) : 0;

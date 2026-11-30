@@ -28,7 +28,7 @@ ll::Expected<> applyHeadBlockRenderPatch() {
     using namespace ll::memory_literals;
 
     // Resolve pumpkin jump to determine blockRenderEntry address
-    void* pumpkinJump = "0F 84 ?? ?? ?? ?? 49 8B 47 68 48 8B 80 40 02 00 00 0F B6 88 14 01 00 00 48 31 D1"_sig.resolve();
+    void* pumpkinJump = "0F 84 ?? ?? ?? ?? 49 8B 44 24 68 48 8B 80 40 02 00 00 0F B6 88 14 01 00 00 48 31 D1 49 0F AF C9"_sig.resolve();
     if (!pumpkinJump) {
         return ll::makeStringError("Failed to find pumpkin jump signature in _renderHeadGear");
     }
@@ -39,7 +39,7 @@ ll::Expected<> applyHeadBlockRenderPatch() {
     char* blockRenderEntry = const_cast<char*>(pJump + 6 + pumpkinDisp);
 
     // Resolve skull exit jump
-    void* skullExitJump = "0F 84 ?? ?? ?? ?? 48 8B 03 48 8B 80 48 01 00 00 48 89 D9 FF 15 ?? ?? ?? ?? 84 C0 4C 8B B5 08 01 00 00"_sig.resolve();
+    void* skullExitJump = "0F 84 ?? ?? ?? ?? 48 8B 03 48 8B 80 48 01 00 00 48 89 D9 FF 15 ?? ?? ?? ?? 90 84 C0 0F 84 ?? ?? ?? ?? 48 8B 4B 10 8B 43 18 48 8B 51 48 4C 8B 41 50"_sig.resolve();
     if (!skullExitJump) {
         return ll::makeStringError("Failed to find skull exit jump signature in _renderHeadGear");
     }

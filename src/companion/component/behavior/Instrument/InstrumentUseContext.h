@@ -2,6 +2,7 @@
 
 #include "companion/component/types/InstrumentComponent.h"
 
+#include <ll/api/Expected.h>
 #include <mc/deps/ecs/WeakEntityRef.h>
 #include <mc/world/item/ItemStack.h>
 
@@ -10,6 +11,9 @@ class Player;
 class Vec3;
 
 namespace companion {
+
+ll::Expected<> registerInstrumentUseHook();
+void           unregisterInstrumentUseHook();
 
 class InstrumentUseContext final {
 public:

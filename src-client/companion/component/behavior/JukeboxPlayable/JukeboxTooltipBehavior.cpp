@@ -14,11 +14,11 @@ void JukeboxTooltipBehavior::append(ItemStackBase const& stack, Bedrock::Safety:
         return;
     }
 
-    if (auto const* record = readJukeboxRecord(&stack)) {
+    if (auto const* record = JukeboxPlayableBehavior::recordForTooltip(stack)) {
         // A nested tooltip may still have its parent's formatter context. Our own
         // canonical record line must not be mistaken for that parent's native line.
         JukeboxTooltipContext barrier(nullptr);
-        record->appendFormattedHovertext(text);
+        appendRecordText(*record, text);
     }
 }
 

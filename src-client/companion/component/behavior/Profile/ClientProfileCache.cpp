@@ -117,6 +117,7 @@ ClientProfileCache& ClientProfileCache::getInstance() {
 
 ResolvedProfile ClientProfileCache::resolve(Profile const& profile) {
     auto key = ProfileComponent::encode(profile).toBinaryNbt();
+    bool const supported = ProfileRequestPacket::canSendToServer();
 
     std::scoped_lock lock(mMutex);
     if (!mServer) {
@@ -132,7 +133,8 @@ ResolvedProfile ClientProfileCache::resolve(Profile const& profile) {
 
     bool const pending =
         std::any_of(mPending.begin(), mPending.end(), [&](auto const& entry) { return entry.second.mKey == key; });
-    if (!pending && mPending.size() < kMaxPending && key.size() <= ProfileRequestPacket::kMaxProfileBytes) {
+    if (supported && !pending && mPending.size() < kMaxPending
+        && key.size() <= ProfileRequestPacket::kMaxProfileBytes) {
         mPending.emplace(++mNextRequest, Pending{key, std::chrono::steady_clock::now(), profile.isDynamic()});
     }
 
@@ -163,6 +165,7 @@ void ClientProfileCache::endConnection() {
 
 void ClientProfileCache::tick() {
     ProfileRequestPacket packet;
+    bool const           supported = ProfileRequestPacket::canSendToServer();
     {
         std::scoped_lock lock(mMutex);
         if (!mServer) {
@@ -174,7 +177,7 @@ void ClientProfileCache::tick() {
             return now - entry.second.mCreated >= std::chrono::seconds(5);
         });
 
-        if (now - mLastRequest < std::chrono::milliseconds(100)) {
+        if (!supported || now - mLastRequest < std::chrono::milliseconds(100)) {
             return;
         }
 

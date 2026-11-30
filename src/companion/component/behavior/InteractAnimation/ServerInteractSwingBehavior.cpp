@@ -30,12 +30,11 @@ ServerInteractSwingBehavior::request(ServerPlayer& player, InteractSwingRequestP
     bool const accepted = player.swing(request.mSource, request.mHand);
     auto       alive    = owner.tryUnwrap();
     if (!alive || &*alive != &player || player.mRemoved || player.getRuntimeID() != ActorRuntimeID{actorId}
-        || session.nonce(player) != request.mNonce) {
+        || !session.isIssued(player, *sequence)) {
         return std::nullopt;
     }
 
     InteractSwingResultPacket result;
-    result.mNonce     = request.mNonce;
     result.mRequestId = request.mRequestId;
     result.mSequence  = *sequence;
     result.mActorId   = actorId;

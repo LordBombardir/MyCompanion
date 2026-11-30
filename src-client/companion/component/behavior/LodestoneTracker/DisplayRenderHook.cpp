@@ -59,8 +59,9 @@ ll::Expected<> registerLodestoneDisplayHook() {
     if (sDisplayHooked) return {};
     using namespace ll::memory_literals;
 
+    // TODO: Request an API for displayed compass rendering with the native stack and region.
     sDisplayRenderTarget =
-        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC A8 01 00 00 48 8D AC 24 80 00 00 00 44 0F 29 95 10 01 00 00 44 0F 29 8D 00 01 00 00 44 0F 29 85 F0 00 00 00 0F 29 BD E0 00 00 00 0F 29 B5 D0 00 00 00 48 C7 85 C8 00 00 00 FE FF FF FF 4C 89 CF"_sig
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 88 01 00 00 48 8D AC 24 80 00 00 00 44 0F 29 85 F0 00 00 00 0F 29 BD E0 00 00 00 0F 29 B5 D0 00 00 00 48 C7 85 C8 00 00 00 FE FF FF FF 4D 89 CD 4D 89 C6"_sig
             .resolve();
     if (!sDisplayRenderTarget) {
         return ll::makeStringError("Displayed compass renderer signature not found");

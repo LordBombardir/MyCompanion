@@ -3,6 +3,7 @@
 #include "companion/component/behavior/JukeboxPlayable/JukeboxPlayableRuntime.h"
 #include "companion/component/types/JukeboxPlayableComponent.h"
 
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/world/item/Item.h>
 #include <mc/world/item/ItemStackBase.h>
 #include <mc/world/item/components/RecordItemComponent.h>
@@ -24,7 +25,8 @@ bool JukeboxTooltipContext::replacesNativeDescription(RecordItemComponent const&
         return false;
     }
 
-    return stack->mItem->getComponent(RecordItemComponent::getIdentifier()) == &record;
+    static HashedString const recordId{"minecraft:record"};
+    return stack->mItem->getComponent(recordId) == &record;
 }
 
 } // namespace companion

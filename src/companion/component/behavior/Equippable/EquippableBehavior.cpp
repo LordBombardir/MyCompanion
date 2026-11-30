@@ -2,6 +2,7 @@
 
 #include "companion/component/behavior/Equippable/EquipmentAccess.h"
 #include "companion/component/types/EquippableComponent.h"
+#include "companion/interop/PredictivePlayerSound.h"
 #include "companion/network/sound/ServerRangedSoundSession.h"
 
 #include <mc/deps/shared_types/legacy/LevelSoundEvent.h>
@@ -35,11 +36,12 @@ void EquippableBehavior::playSoundEvent(Player& player, SoundEvent const& sound,
     }
 
     if (std::holds_alternative<SharedTypes::Legacy::LevelSoundEvent>(id)) {
-        player.playPredictiveSynchronizedSound(std::get<SharedTypes::Legacy::LevelSoundEvent>(id), pos, -1, false);
+        playPredictiveSound(player, std::get<SharedTypes::Legacy::LevelSoundEvent>(id), pos);
     } else if (std::holds_alternative<std::string>(id)) {
         auto const& str = std::get<std::string>(id);
         if (!str.empty()) {
-            player.playPredictiveSynchronizedSound(*reinterpret_cast<::SoundEventIdentifier const*>(&id), pos, -1, false);
+            static_assert(sizeof(::SoundEventIdentifier) == sizeof(id));
+            playPredictiveSound(player, *reinterpret_cast<::SoundEventIdentifier const*>(&id), pos);
         }
     }
 }

@@ -2,6 +2,7 @@
 
 #include "companion/component/behavior/InteractAnimation/InteractStabMotion.h"
 #include "companion/component/behavior/InteractAnimation/InteractSwingOperation.h"
+#include "companion/interop/NativeMolang.h"
 
 #include <mc/deps/core/string/HashedString.h>
 #include <mc/util/MolangVariable.h>
@@ -37,12 +38,7 @@ constexpr std::array<std::string_view, 2> kRestVariables{
 };
 
 MolangVariable* find(MolangVariableMap& variables, std::string_view name) {
-    auto const index = MolangVariable::getVariableIndex(HashedString::computeHash(name));
-    if (index == MolangVariableIndex::Unknown) {
-        return nullptr;
-    }
-
-    return variables._getMolangVariable(index, MolangVariableMap::MissingVariableHandling::NoError);
+    return findMolangVariable(variables, findMolangVariableIndex(HashedString::computeHash(name)));
 }
 
 } // namespace
@@ -187,11 +183,11 @@ void InteractPoseContext::restore() {
         // Native code owns this allocation. If it replaced the snapshot during
         // evaluation, the previous target is no longer ours to restore through.
         if (saved.mPublicValue && publicValue.get() == saved.mPublicTarget) {
-            *publicValue = std::move(*saved.mPublicValue);
+            restoreMolangValue(*publicValue, *saved.mPublicValue);
         }
 
         saved.mPublicValue.reset();
-        saved.mVariable->mValue = std::move(*saved.mValue);
+        restoreMolangValue(saved.mVariable->mValue.get(), *saved.mValue);
         saved.mValue.reset();
     }
 }

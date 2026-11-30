@@ -1,5 +1,8 @@
 #include "companion/component/behavior/CookingFuel/FurnaceCookingContext.h"
 
+#include "companion/patch/CookingFuel/FurnaceBurnDurationPatch.h"
+#include "companion/runtime/SignatureHooks.h"
+
 #include <ll/api/memory/Hook.h>
 
 #include <mc/world/level/BlockSource.h>
@@ -7,35 +10,44 @@
 #include <mc/world/level/block/actor/FurnaceBlockActor.h>
 #include <mc/world/level/block/actor/component/IVanillaTickBlockActorComponent.h>
 
+#include <array>
+#include <atomic>
+
 namespace companion {
+namespace {
+void*            sCanBurnTarget = nullptr;
+void*            sSaveTarget    = nullptr;
+void*            sLoadTarget    = nullptr;
+std::atomic_bool sEnabled{false};
+} // namespace
 
 LL_AUTO_TYPE_STATIC_HOOK(
-    CookingFuelBurnDurationHook,
+    CookingFuelFuelSlotHook,
     ll::memory::HookPriority::Normal,
     FurnaceBlockActor,
-    &FurnaceBlockActor::getBurnDuration,
-    float,
+    &FurnaceBlockActor::isItemAllowedInFuelSlot,
+    bool,
+    int                  slot,
     ItemStackBase const& item,
-    float                interval
+    int                  amount
 ) {
-    auto result = FurnaceCookingContext::burnDuration(item, interval);
-
-    float const duration = result ? *result : origin(item, interval);
-    FurnaceCookingContext::onFuelConsumed(item, interval, duration);
-    return duration;
+    if (sEnabled && slot == FurnaceBlockActor::SlotFuel) {
+        if (auto const duration = FurnaceCookingContext::burnDuration(item, 200.0f)) return *duration > 0.0f;
+    }
+    return origin(slot, item, amount);
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     CookingFuelCanBurnHook,
     ll::memory::HookPriority::Normal,
-    FurnaceBlockActor,
-    &FurnaceBlockActor::canBurn,
+    reinterpret_cast<std::uintptr_t>(sCanBurnTarget),
     bool,
-    Recipes const& recipes
+    FurnaceBlockActor& furnace,
+    Recipes const&     recipes
 ) {
-    bool const allowed = origin(recipes);
+    bool const allowed = origin(furnace, recipes);
 
-    FurnaceCookingContext::onCanBurn(*this, allowed);
+    if (sEnabled) FurnaceCookingContext::onCanBurn(furnace, allowed);
     return allowed;
 }
 
@@ -49,7 +61,7 @@ LL_AUTO_STATIC_HOOK(
     IVanillaTickBlockActorComponent* component,
     BlockSource&                     region
 ) {
-    if (region.getLevel().isClientSide()) return origin(component, region);
+    if (!sEnabled || region.getLevel().isClientSide()) return origin(component, region);
     auto& furnace = static_cast<FurnaceBlockActor&>(component->getBlockActor());
 
     FurnaceCookingContext context(furnace);
@@ -57,32 +69,76 @@ LL_AUTO_STATIC_HOOK(
     context.finish();
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     CookingFuelFurnaceSaveHook,
     ll::memory::HookPriority::Normal,
-    FurnaceBlockActor,
-    &FurnaceBlockActor::$save,
+    reinterpret_cast<std::uintptr_t>(sSaveTarget),
     bool,
-    CompoundTag&       tag,
-    SaveContext const& saveContext
+    FurnaceBlockActor const& furnace,
+    CompoundTag&             tag,
+    SaveContext const&       saveContext
 ) {
-    bool const saved = origin(tag, saveContext);
-    if (saved) FurnaceCookingContext::save(*this, tag);
+    bool const saved = origin(furnace, tag, saveContext);
+    if (sEnabled && saved) FurnaceCookingContext::save(furnace, tag);
     return saved;
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     CookingFuelFurnaceLoadHook,
     ll::memory::HookPriority::Normal,
-    FurnaceBlockActor,
-    &FurnaceBlockActor::$load,
+    reinterpret_cast<std::uintptr_t>(sLoadTarget),
     void,
+    FurnaceBlockActor& furnace,
     ILevel&            level,
     CompoundTag const& tag,
     DataLoadHelper&    helper
 ) {
-    origin(level, tag, helper);
-    FurnaceCookingContext::load(*this, tag);
+    origin(furnace, level, tag, helper);
+    if (sEnabled) FurnaceCookingContext::load(furnace, tag);
+}
+
+namespace {
+using namespace ll::memory_literals;
+
+// TODO: Request MCAPI for FurnaceBlockActor::canBurn, save and load.
+constexpr std::array kHooks{
+    SignatureHook::bind<CookingFuelCanBurnHook>(
+        "FurnaceBlockActor::canBurn",
+        "55 41 57 41 56 41 54 56 57 53 48 81 EC E0 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 58 01 00 00 FE FF FF FF 48 89 D3"_sig,
+        sCanBurnTarget
+    ),
+    SignatureHook::bind<CookingFuelFurnaceSaveHook>(
+        "FurnaceBlockActor::save",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 28 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 A0 00 00 00 FE FF FF FF 4C 89 C7 49 89 CE"_sig,
+        sSaveTarget
+    ),
+    SignatureHook::bind<CookingFuelFurnaceLoadHook>(
+        "FurnaceBlockActor::load",
+#ifdef LL_PLAT_C
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC C8 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 40 FE FF FF FF 4C 89 C7 48 89 CE E8 82 41 01 00"_sig,
+#else
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC C8 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 40 FE FF FF FF 4C 89 C7 48 89 CE E8 52 38 43 FE"_sig,
+#endif
+        sLoadTarget
+    ),
+};
+} // namespace
+
+ll::Expected<> enableCookingFuelRuntime() {
+    if (sEnabled) return {};
+    if (auto result = installSignatureHooks(kHooks); !result) return result;
+    if (auto result = applyFurnaceBurnDurationPatch(); !result) {
+        (void)removeSignatureHooks(kHooks);
+        return result;
+    }
+    sEnabled = true;
+    return {};
+}
+
+void disableCookingFuelRuntime() {
+    sEnabled = false;
+    restoreFurnaceBurnDurationPatch();
+    (void)removeSignatureHooks(kHooks);
 }
 
 } // namespace companion

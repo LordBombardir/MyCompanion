@@ -20,74 +20,8 @@ void ServerConsumableUseSession::setEnabled(bool enabled) {
     if (mEnabled == enabled) return;
 
     mEnabled = enabled;
-    mPeers.clear();
     mPublishers.clear();
     // Sequences are not reused across runtime disable/enable cycles.
-}
-
-ServerConsumableUseSession::Peer* ServerConsumableUseSession::findPeer(ServerPlayer const& player) {
-    if (!mEnabled || player.isClientSide() || player.mRemoved) return nullptr;
-
-    auto found = mPeers.find(&player);
-    if (found == mPeers.end()) return nullptr;
-
-    auto owner = found->second.mOwner.tryUnwrap();
-    if (!owner || &*owner != &player || found->second.mConnection.id != player.getNetworkIdentifier()
-        || found->second.mConnection.subClientId != player.getClientSubId()) {
-        mPeers.erase(found);
-        return nullptr;
-    }
-
-    return &found->second;
-}
-
-std::optional<ConsumableUseWelcomePacket>
-ServerConsumableUseSession::accept(ServerPlayer& player, ConsumableUseHelloPacket const& hello) {
-    if (player.isClientSide() || player.mRemoved || hello.mVersion != kConsumableUseProtocolVersion || hello.mNonce == 0
-        || hello.mSenderSubId != player.getClientSubId() || static_cast<unsigned>(hello.mSenderSubId) > 3)
-        return std::nullopt;
-
-    std::lock_guard lock(mMutex);
-    if (!mEnabled) return std::nullopt;
-
-    std::erase_if(mPeers, [](auto const& entry) { return !entry.second.mOwner.tryUnwrap(); });
-    auto* peer = findPeer(player);
-
-    auto const now = std::chrono::steady_clock::now();
-    if (!peer) {
-        mPeers.emplace(
-            &player,
-            Peer{
-                player.getEntityContext().getWeakRef(),
-                {player.getNetworkIdentifier(), player.getClientSubId()},
-                hello.mNonce,
-                now,
-                1
-        }
-        );
-    } else {
-        if (hello.mNonce < peer->mNonce) return std::nullopt;
-        if (now - peer->mWindow >= std::chrono::seconds(1)) {
-            peer->mWindow = now;
-            peer->mOffers = 0;
-        }
-
-        if (peer->mOffers >= 8) return std::nullopt;
-
-        ++peer->mOffers;
-        peer->mNonce = hello.mNonce;
-    }
-
-    ConsumableUseWelcomePacket welcome;
-    welcome.mNonce = hello.mNonce;
-    return welcome;
-}
-
-std::optional<std::uint64_t> ServerConsumableUseSession::nonce(ServerPlayer const& player) {
-    std::lock_guard lock(mMutex);
-
-    auto const* peer = findPeer(player);
-    return peer ? std::optional{peer->mNonce} : std::nullopt;
 }
 
 ServerConsumableUseSession::Publisher* ServerConsumableUseSession::findPublisher(ServerPlayer const& player) {

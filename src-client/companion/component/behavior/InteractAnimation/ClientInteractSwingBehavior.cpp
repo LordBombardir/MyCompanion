@@ -12,16 +12,22 @@
 
 namespace companion {
 
-void ClientInteractSwingBehavior::receive(IClientInstance& client, InteractSwingResultPacket const& result) {
+void ClientInteractSwingBehavior::receive(
+    IClientInstance&                 client,
+    std::uint64_t                    generation,
+    InteractSwingResultPacket const& result
+) {
     // Request acknowledgements belong to local prediction, not observer replay.
     if (!result.mAccepted || result.mRequestId != 0) return;
 
     auto* level = client.getLevel();
     auto* local = client.getLocalPlayer();
     if (!level || !level->isClientSide() || !local || local->mRemoved || &local->getLevel() != level) return;
+    auto& session = ClientInteractSwingSession::getInstance();
+    if (session.generation(client) != generation) return;
 
     if (static_cast<std::uint64_t>(local->getRuntimeID()) == result.mActorId) {
-        auto prediction = ClientInteractSwingSession::getInstance().prediction(client);
+        auto prediction = session.prediction(client);
         if (prediction) prediction->receiveDirect(result);
 
         return;
@@ -33,11 +39,10 @@ void ClientInteractSwingBehavior::receive(IClientInstance& client, InteractSwing
         return;
 
     auto& mob     = static_cast<Mob&>(*actor);
-    auto& session = ClientInteractSwingSession::getInstance();
-    if (!session.acceptResult(client, *level, mob, result)) return;
+    if (!session.acceptResult(client, *level, mob, generation, result)) return;
 
     std::function<bool()> const current = [&] {
-        return session.nonce(client) == result.mNonce && client.getLevel() == level;
+        return session.generation(client) == generation && client.getLevel() == level;
     };
     auto const start = [&] { return mob.swing(result.mSource, result.mHand); };
 

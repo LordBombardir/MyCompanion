@@ -1,8 +1,12 @@
 #include "companion/component/behavior/MaxStackSize/ContainerStackLimitGuard.h"
+#include "companion/component/behavior/MaxStackSize/MaxStackSizeRuntime.h"
 #include "companion/component/types/MaxStackSizeComponent.h"
+#include "companion/runtime/SignatureHooks.h"
 #include "companion/runtime/context/ActiveItemStackGuard.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <ll/api/memory/Hook.h>
 #include <mc/world/SimpleContainer.h>
 #include <mc/world/actor/player/Inventory.h>
@@ -23,26 +27,53 @@
 #include <mc/world/item/ItemStackBase.h>
 
 namespace companion {
+namespace {
+void*            sSetItemTarget = nullptr;
+std::atomic_bool sEnabled{false};
+} // namespace
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     SimpleContainerSetItemHook,
     ll::memory::HookPriority::Normal,
-    SimpleContainer,
-    &SimpleContainer::$setItem,
+    reinterpret_cast<std::uintptr_t>(sSetItemTarget),
     void,
+    SimpleContainer& container,
     int              slot,
     ItemStack const& item
 ) {
-    auto const size = MaxStackSizeComponent::get(item);
-    if (size && *size > 64 && item.mCount > 64 && getMaxStackSize() == 64) {
+    auto const size = sEnabled ? MaxStackSizeComponent::get(item) : std::nullopt;
+    if (size && *size > 64 && item.mCount > 64 && container.getMaxStackSize() == 64) {
         ContainerStackLimitGuard const limitGuard(item);
         ActiveItemStackGuard const     stackGuard(&item);
 
-        origin(slot, item);
+        origin(container, slot, item);
         return;
     }
 
-    origin(slot, item);
+    origin(container, slot, item);
+}
+
+namespace {
+using namespace ll::memory_literals;
+
+// TODO: Request MCAPI for SimpleContainer::setItem.
+constexpr std::array kHooks{SignatureHook::bind<SimpleContainerSetItemHook>(
+    "SimpleContainer::setItem",
+    "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC D8 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 50 FE FF FF FF 85 D2 0F 88 ?? ?? ?? ?? 89 D6"_sig,
+    sSetItemTarget
+)};
+} // namespace
+
+ll::Expected<> registerMaxStackContainerHooks() {
+    if (sEnabled) return {};
+    if (auto result = installSignatureHooks(kHooks); !result) return result;
+    sEnabled = true;
+    return {};
+}
+
+void unregisterMaxStackContainerHooks() {
+    sEnabled = false;
+    (void)removeSignatureHooks(kHooks);
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(

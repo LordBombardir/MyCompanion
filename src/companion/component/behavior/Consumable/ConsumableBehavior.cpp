@@ -82,7 +82,7 @@ std::optional<int> ConsumableBehavior::durationOverride(ItemStack const& item, i
     return config ? std::optional<int>{config->durationTicks()} : std::nullopt;
 }
 
-ConsumeUseResult ConsumableBehavior::tryUse(ItemStack& item, Player& player, bool nativeFood) {
+ConsumeUseResult ConsumableBehavior::tryUse(ItemStack& item, Player& player, HandSlot hand, bool nativeFood) {
     auto const config = ConsumableComponent::get(item);
 
     if (!config) return ConsumeUseResult::Unhandled;
@@ -115,7 +115,7 @@ ConsumeUseResult ConsumableBehavior::tryUse(ItemStack& item, Player& player, boo
         bool consumed = false;
         {
             ConsumableUseContext const completion(player);
-            player.startUsingItem(item, 0);
+            player.startUsingItem(item, 0, hand);
 
             auto const& started = *player.mItemInUse->mItem;
             if (!started.isNull() && started.matchesItem(item) && started.hasSameUserData(item)) {
@@ -134,7 +134,7 @@ ConsumeUseResult ConsumableBehavior::tryUse(ItemStack& item, Player& player, boo
             return ConsumeUseResult::Blocked;
         }
     } else {
-        player.startUsingItem(item, config->durationTicks());
+        player.startUsingItem(item, config->durationTicks(), hand);
         if (player.mItemInUse->mItem->isNull()) return ConsumeUseResult::Blocked;
     }
 
@@ -151,14 +151,14 @@ ItemUseMethod ConsumableBehavior::finishFallback(ItemStack& item, Player* player
     return nativeMethod;
 }
 
-void ConsumableBehavior::afterNativeUse(ItemStack const& before, ItemStack& item, Player& player) {
+void ConsumableBehavior::afterNativeUse(ItemStack const& before, ItemStack& item, Player& player, HandSlot hand) {
     if (before.mCount == item.mCount && before.matchesItem(item) && before.hasSameUserData(item)) {
-        (void)tryUse(item, player);
+        (void)tryUse(item, player, hand);
     }
 }
 
-bool ConsumableBehavior::tryFoodUse(ItemOnUseResult& result, ItemStack& item, Player& player) {
-    auto const action = tryUse(item, player, true);
+bool ConsumableBehavior::tryFoodUse(ItemOnUseResult& result, ItemStack& item, Player& player, HandSlot hand) {
+    auto const action = tryUse(item, player, hand, true);
 
     if (action == ConsumeUseResult::Unhandled) return false;
     if (action == ConsumeUseResult::Used) {

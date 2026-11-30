@@ -4,24 +4,13 @@
 namespace companion {
 namespace {
 
-class ClientConsumableUseWelcomeHandler final
-: public ll::network::PacketHandlerBase<ClientConsumableUseWelcomeHandler, ConsumableUseWelcomePacket> {
-public:
-    void handlePacket(
-        NetworkIdentifier const&          source,
-        NetEventCallback&                 callback,
-        ConsumableUseWelcomePacket const& packet
-    ) const {
-        ClientConsumableUseSession::getInstance().receive(source, callback, packet);
-    }
-};
-
 class ClientConsumableUseStateHandler final
 : public ll::network::PacketHandlerBase<ClientConsumableUseStateHandler, ConsumableUseStatePacket> {
 public:
     void handlePacket(
-        NetworkIdentifier const&        source,
-        NetEventCallback&               callback,
+        NetworkIdentifier const& source,
+        NetEventCallback&        callback,
+        ll::network::PacketSide,
         ConsumableUseStatePacket const& packet
     ) const {
         ClientConsumableUseSession::getInstance().receive(source, callback, packet);

@@ -149,14 +149,14 @@ ll::Expected<CompoundTagVariant> fromJson(Json::Value const& value) {
     case ValueType::BooleanValue:
         return CompoundTagVariant{value.asBool(false)};
     case ValueType::IntValue: {
-        auto const integer = value.asLargestInt();
+        auto const integer = value.asInt64();
         if (integer >= std::numeric_limits<int>::min() && integer <= std::numeric_limits<int>::max()) {
             return CompoundTagVariant{IntTag{static_cast<int>(integer)}};
         }
         return CompoundTagVariant{Int64Tag{static_cast<std::int64_t>(integer)}};
     }
     case ValueType::UintValue: {
-        auto const integer = value.asLargestUInt();
+        auto const integer = value.asUInt64();
         if (integer <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
             return CompoundTagVariant{IntTag{static_cast<int>(integer)}};
         }

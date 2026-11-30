@@ -29,7 +29,7 @@ private:
         [[nodiscard]] float getSaturationModifier() const override;
         [[nodiscard]] bool  canAlwaysEat() const override;
         Item const*         eatItem(ItemStack& instance, Actor& actor, Level& level) override;
-        void                use(ItemOnUseResult& result, ItemStack& instance, Player& player) override;
+        void                use(ItemOnUseResult& result, ItemStack& instance, Player& player, HandSlot hand) override;
         Item const*         useTimeDepleted(
             ItemUseMethod&   method,
             ItemStack const& initial,

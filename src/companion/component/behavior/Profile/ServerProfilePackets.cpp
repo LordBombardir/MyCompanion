@@ -60,8 +60,9 @@ class ServerProfileRequestHandler final
 : public ll::network::PacketHandlerBase<ServerProfileRequestHandler, ProfileRequestPacket> {
 public:
     void handlePacket(
-        NetworkIdentifier const&    source,
-        NetEventCallback&           callback,
+        NetworkIdentifier const& source,
+        NetEventCallback&        callback,
+        ll::network::PacketSide,
         ProfileRequestPacket const& request
     ) const {
         auto server = ll::service::getServerNetworkHandler();
@@ -69,7 +70,8 @@ public:
             return;
         }
         auto* player = server->_getServerPlayer(source, request.mSenderSubId);
-        if (!player || player->isClientSide() || !allowRequest(source, request.mSenderSubId)) {
+        if (!player || player->isClientSide() || !ProfileResponsePacket::canSendTo(*player)
+            || !allowRequest(source, request.mSenderSubId)) {
             return;
         }
 
@@ -119,6 +121,7 @@ public:
         }
 
         for (size_t offset = 0; offset < data.size(); offset += ProfileResponsePacket::kChunkBytes) {
+            if (!ProfileResponsePacket::canSendTo(*player)) break;
             ProfileResponsePacket packet;
             packet.mRequestId  = request.mRequestId;
             packet.mRevision   = revision;
@@ -159,7 +162,7 @@ void notifyProfileRevisionChanged() {
     ProfileResponsePacket packet;
     packet.mRevision = PlayerProfileStore::getInstance().getRevision();
     for (auto const& connection : recipients) {
-        packet.sendToClient(connection);
+        if (ProfileResponsePacket::canSendTo(connection.id)) packet.sendToClient(connection);
     }
 }
 

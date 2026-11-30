@@ -4,6 +4,9 @@
 
 namespace companion {
 
+ll::Expected<> registerEnchantableSelectionHook();
+void           unregisterEnchantableSelectionHook();
+
 [[nodiscard]] ll::Expected<> enableEnchantableRuntime();
 void                         disableEnchantableRuntime();
 [[nodiscard]] bool           isEnchantableRuntimeEnabled();

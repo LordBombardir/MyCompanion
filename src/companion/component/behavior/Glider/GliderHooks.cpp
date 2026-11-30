@@ -5,9 +5,12 @@
 #include "companion/component/types/EquippableComponent.h"
 #include "companion/component/types/GliderComponent.h"
 #include "companion/component/types/MaxDamageComponent.h"
+#include "companion/runtime/SignatureHooks.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/deps/ecs/gamerefs_entity/GameRefsEntity.h>
 #include <mc/deps/game_refs/GameRefs.h>
 #include <mc/deps/game_refs/StackRefResult.h>
@@ -23,18 +26,16 @@
 #include <mc/world/actor/ActorFlags.h>
 #include <mc/world/actor/Mob.h>
 #include <mc/world/actor/player/Player.h>
-#include <mc/world/actor/provider/MobGliding.h>
 #include <mc/world/item/ItemStack.h>
-#include <mc/world/item/VanillaItemNames.h>
 #include <mc/world/level/GameType.h>
-
-#include <cstring>
 
 namespace companion {
 
 namespace {
 
 std::atomic_bool sGliderEnabled{false};
+void*            sUpdateDurabilityTarget = nullptr;
+void*            sSetCanGlideTarget      = nullptr;
 
 bool canItemGlide(ItemStackBase const& stack, SharedTypes::Legacy::EquipmentSlot currentSlot) {
     if (stack.isNull() || stack.mCount == 0 || !stack.mItem) {
@@ -97,7 +98,8 @@ void updateCustomGlidersDurability(Mob& mob) {
         }
 
         // Chest slot with vanilla Elytra is already handled by original updateGlidingDurability
-        if (slot == SharedTypes::Legacy::ArmorSlot::Torso && armor.isInstance(VanillaItemNames::Elytra(), false)) {
+        static HashedString const kElytra{"minecraft:elytra"};
+        if (slot == SharedTypes::Legacy::ArmorSlot::Torso && armor.isInstance(kElytra, false)) {
             continue;
         }
 
@@ -144,23 +146,18 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     return false;
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     MobUpdateGlidingDurabilityHook,
     ll::memory::HookPriority::Normal,
-    Mob,
-    &Mob::updateGlidingDurability,
-    void
+    reinterpret_cast<std::uintptr_t>(sUpdateDurabilityTarget),
+    void,
+    Mob& mob
 ) {
-    origin();
-    if (isGliderRuntimeEnabled() && getStatusFlag(ActorFlags::Gliding)) {
-        updateCustomGlidersDurability(*this);
+    origin(mob);
+    if (isGliderRuntimeEnabled() && mob.getStatusFlag(ActorFlags::Gliding)) {
+        updateCustomGlidersDurability(mob);
     }
 }
-
-namespace {
-void* sSetCanGlideTarget = nullptr;
-bool  sSetCanGlideHooked = false;
-} // namespace
 
 LL_STATIC_HOOK(
     SetCanGlideHook,
@@ -179,117 +176,44 @@ LL_STATIC_HOOK(
     origin(entity, canGlide);
 }
 
-static void* findSetCanGlide() {
-    void const* fallFlyFn = reinterpret_cast<void const*>(&MobGliding::getFallFlyTicks);
-    if (!fallFlyFn) {
-        return nullptr;
-    }
-
-    auto const* code = reinterpret_cast<uint8_t const*>(fallFlyFn);
-    // Handle IAT thunk (jmp qword ptr [rip + offset])
-    if (code[0] == 0xFF && code[1] == 0x25) {
-        int32_t const rel       = *reinterpret_cast<int32_t const*>(code + 2);
-        void* const*  targetPtr = reinterpret_cast<void* const*>(code + 6 + rel);
-
-        code = reinterpret_cast<uint8_t const*>(*targetPtr);
-    } else if (code[0] == 0xE9) {
-        // Handle jmp rel32
-        int32_t const rel = *reinterpret_cast<int32_t const*>(code + 1);
-
-        code = code + 5 + rel;
-    }
-
-    if (!code) {
-        return nullptr;
-    }
-
-    // Pattern: mov edx, 0xFA93038F (BA 8F 03 93 FA)
-    // 0xFA93038F is entt::type_id<ArmorFlyEnabledFlagComponent>().hash()
-    static constexpr uint8_t kPattern[] = {0xBA, 0x8F, 0x03, 0x93, 0xFA};
-
-    constexpr size_t kScanRange    = 1024;
-    size_t           patternOffset = 0;
-    bool             found         = false;
-
-    for (size_t i = 0x40; i + sizeof(kPattern) <= kScanRange; ++i) {
-        if (std::memcmp(code + i, kPattern, sizeof(kPattern)) == 0) {
-            patternOffset = i;
-
-            found = true;
-            break;
-        }
-    }
-
-    if (found) {
-        // push rsi (56), push rbx (53), sub rsp, imm8 (48 83 ec)
-        for (size_t i = patternOffset; i > 0; --i) {
-            if (code[i] == 0x56 && code[i + 1] == 0x53 && code[i + 2] == 0x48 && code[i + 3] == 0x83
-                && code[i + 4] == 0xEC) {
-                return const_cast<void*>(reinterpret_cast<void const*>(code + i));
-            }
-            if (code[i - 1] == 0xCC) {
-                return const_cast<void*>(reinterpret_cast<void const*>(code + i));
-            }
-        }
-    }
-
-    return nullptr;
-}
+namespace {
+using namespace ll::memory_literals;
+constexpr std::array kHooks{
+    // Function entry up through the ArmorFlyEnabledFlagComponent type hash.
+    SignatureHook::bind<SetCanGlideHook>(
+        "setCanGlide",
+        "56 53 48 83 EC 58 89 D3 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 50 48 8B 41 08 8B 71 10 48 89 C1 BA 8F 03 93 FA"_sig,
+        sSetCanGlideTarget
+    ),
+    // TODO: Request MCAPI for Mob::updateGlidingDurability.
+    SignatureHook::bind<MobUpdateGlidingDurabilityHook>(
+        "Mob::updateGlidingDurability",
+        "55 41 57 41 56 41 54 56 57 53 48 81 EC D0 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 48 FE FF FF FF 48 89 CE 48 8B 89 00 02 00 00"_sig,
+        sUpdateDurabilityTarget
+    ),
+};
+} // namespace
 
 ll::Expected<> registerGliderHook() {
-    if (sSetCanGlideHooked) {
-        sGliderEnabled = true;
+    if (sGliderEnabled) return {};
+    if (auto result = installSignatureHooks(kHooks); !result) {
+        Main::getInstance().getSelf().getLogger().warn("Could not install glider hooks: {}", result.error().message());
+        return {};
+    }
+    if (auto result = registerGliderItemHook(); !result) {
+        (void)removeSignatureHooks(kHooks);
+        Main::getInstance().getSelf().getLogger().warn("Could not install glider hooks: {}", result.error().message());
         return {};
     }
 
-    void* target = findSetCanGlide();
-    if (!target) {
-        // if dynamic search failed
-        using namespace ll::memory_literals;
-
-        // clang-format off
-#ifdef LL_PLAT_S
-        static constexpr auto kSig = "56 53 48 83 EC 48 89 D3 48 8B 41 08 8B 71 10 48 89 C1 BA 8F 03 93 FA"_sig;
-#else
-        static constexpr auto kSig = "56 53 48 83 EC 58 89 D3 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 50 48 8B 41 08 8B 71 10 48 89 C1 BA 8F 03 93 FA"_sig;
-#endif
-        target = kSig.resolve();
-        // clang-format on
-    }
-
-    if (!target) {
-        Main::getInstance().getSelf().getLogger().warn(
-            "Could not resolve setCanGlide (dynamic search and signature failed); glider disabled"
-        );
-        return {};
-    }
-
-    sSetCanGlideTarget = target;
-
-    int const status = SetCanGlideHook::hook();
-    if (status == 0) {
-        sSetCanGlideHooked = true;
-        sGliderEnabled     = true;
-        return {};
-    }
-
-    sSetCanGlideTarget = nullptr;
-    Main::getInstance().getSelf().getLogger().warn("Failed to hook setCanGlide (code: {}); glider disabled", status);
+    sGliderEnabled = true;
     return {};
 }
 
 void unregisterGliderHook() {
     sGliderEnabled = false;
-    if (!sSetCanGlideHooked) return;
-
-    int const status = SetCanGlideHook::unhook();
-    if (status != 0) {
-        Main::getInstance().getSelf().getLogger().warn("Failed to unhook setCanGlide (code: {})", status);
-        return;
-    }
-
-    sSetCanGlideHooked = false;
-    sSetCanGlideTarget = nullptr;
+    unregisterGliderItemHook();
+    (void)removeSignatureHooks(kHooks);
 }
 
 } // namespace companion

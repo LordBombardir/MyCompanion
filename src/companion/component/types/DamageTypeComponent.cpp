@@ -2,8 +2,6 @@
 
 #include "companion/component/util/DamageCauseId.h"
 
-#include <mc/world/actor/ActorDamageSource.h>
-
 namespace companion {
 
 ll::Expected<CompoundTagVariant> DamageTypeComponent::normalize(CompoundTagVariant const& raw) const {
@@ -14,7 +12,7 @@ ll::Expected<CompoundTagVariant> DamageTypeComponent::normalize(CompoundTagVaria
         return ll::makeStringError("damage_type: unknown Bedrock damage cause");
     }
 
-    return CompoundTagVariant{"minecraft:" + ActorDamageSource::lookupCauseName(*cause)};
+    return CompoundTagVariant{"minecraft:" + std::string(DamageCauseId::name(*cause))};
 }
 
 std::optional<SharedTypes::Legacy::ActorDamageCause> DamageTypeComponent::get(ItemStackBase const& stack) {

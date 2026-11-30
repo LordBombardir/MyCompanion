@@ -306,8 +306,7 @@ std::optional<std::string> rewriteCommandIfComponentSyntax(std::string const& in
         if (!nlohmann::json::accept(existingText, /*ignore_comments=*/true)) return std::nullopt;
 
         Json::Value existing;
-        if (!Json::Reader().parse(existingText.data(), existingText.data() + existingText.size(), existing, false)
-            || !existing.isObject()) {
+        if (!Json::Reader().parse(std::string(existingText), existing, false) || !existing.isObject()) {
             return std::nullopt;
         }
 

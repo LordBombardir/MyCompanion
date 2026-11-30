@@ -20,7 +20,7 @@ ll::event::ListenerPtr sCommandRegisterListener;
 
 ll::Expected<> MainManager::initModWhileLoading([[maybe_unused]] ll::mod::NativeMod& mod) {
     ComponentRegistry::getInstance().registerBuiltins();
-    return {};
+    return RuntimeManager::prepare();
 }
 
 ll::Expected<> MainManager::initModWhileEnabling([[maybe_unused]] ll::mod::NativeMod& mod) {
@@ -44,6 +44,11 @@ ll::Expected<> MainManager::initModWhileEnabling([[maybe_unused]] ll::mod::Nativ
         if (!sCommandRegisterListener) {
             disableMod();
             return ll::makeStringError("Could not subscribe to ServerCommandRegisterEvent");
+        }
+
+        // LeviLamina may enable mods after the server's command event has fired.
+        if (auto registry = ll::service::getCommandRegistry()) {
+            CommandManager::registerCommands(*registry);
         }
     } catch (std::exception const& error) {
         disableMod();

@@ -3,8 +3,8 @@
 #include "companion/component/behavior/TooltipDisplay/TooltipDisplayContext.h"
 
 #include <ll/api/memory/Hook.h>
-#include <ll/api/memory/Signature.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -13,11 +13,10 @@ namespace companion {
 namespace {
 
 void* sArmorAttributeFormatter = nullptr;
-bool  sHooked                  = false;
 
 } // namespace
 
-// 26.51.1 RVA 0x24EA0D0: native appendArmorStat(std::string&, int, std::string const&).
+// TODO: Request MCAPI for the native armor attribute formatter.
 // It builds a temporary string, not RedactableString. Only tooltip text uses this helper.
 LL_STATIC_HOOK(
     TooltipArmorAttributeHook,
@@ -33,37 +32,40 @@ LL_STATIC_HOOK(
     }
 }
 
-ll::Expected<> enableTooltipRuntime() {
-    if (sHooked) {
-        return {};
-    }
-
+namespace {
+auto tooltipHookGroups() {
     using namespace ll::memory_literals;
+    static constexpr std::array kArmorHooks{SignatureHook::bind<TooltipArmorAttributeHook>(
+        "armor tooltip formatter",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC F8 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 70 FE FF FF FF 4C 89 C3 41 89 D6"_sig,
+        sArmorAttributeFormatter
+    )};
+    return std::array{
+        std::span<SignatureHook const>{kArmorHooks},
+        attributeTooltipHooks(),
+        blockTooltipHooks(),
+        itemTooltipHooks(),
+        sharedTooltipHooks(),
+        recordTooltipHooks(),
+        instrumentTooltipHooks(),
+    };
+}
+} // namespace
 
-    sArmorAttributeFormatter =
-        "55 41 56 56 57 53 48 81 EC 00 01 00 00 48 8D AC 24 80 00 00 00 48 C7 45 78 FE FF FF FF 4C 89 C3 89 D7"_sig
-            .resolve();
-    if (!sArmorAttributeFormatter) {
-        return ll::makeStringError("Armor tooltip formatter signature not found");
+ll::Expected<> enableTooltipRuntime() {
+    auto const groups = tooltipHookGroups();
+    for (auto it = groups.begin(); it != groups.end(); ++it) {
+        if (auto result = installSignatureHooks(*it); !result) {
+            while (it != groups.begin()) (void)removeSignatureHooks(*--it);
+            return result;
+        }
     }
-
-    int const status = TooltipArmorAttributeHook::hook();
-    if (status != 0) {
-        sArmorAttributeFormatter = nullptr;
-        return ll::makeStringError("Failed to hook armor tooltip formatter: " + std::to_string(status));
-    }
-
-    sHooked = true;
     return {};
 }
 
 void disableTooltipRuntime() {
-    if (sHooked) {
-        TooltipArmorAttributeHook::unhook();
-        sHooked = false;
-    }
-
-    sArmorAttributeFormatter = nullptr;
+    auto const groups = tooltipHookGroups();
+    for (auto it = groups.rbegin(); it != groups.rend(); ++it) (void)removeSignatureHooks(*it);
 }
 
 } // namespace companion

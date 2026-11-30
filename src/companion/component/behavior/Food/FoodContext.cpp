@@ -52,10 +52,10 @@ Item const* FoodContext::NativeFood::eatItem(ItemStack& instance, Actor& actor, 
     return mOriginal->eatItem(instance, actor, level);
 }
 
-void FoodContext::NativeFood::use(ItemOnUseResult& result, ItemStack& instance, Player& player) {
-    if (ConsumableBehavior::tryFoodUse(result, instance, player)) return;
+void FoodContext::NativeFood::use(ItemOnUseResult& result, ItemStack& instance, Player& player, HandSlot hand) {
+    if (ConsumableBehavior::tryFoodUse(result, instance, player, hand)) return;
     if (!instance.isNull() && FoodBehavior::canEat(player, mFood)) {
-        player.startUsingItem(instance, instance.mItem->getMaxUseDuration(&instance));
+        player.startUsingItem(instance, instance.mItem->getMaxUseDuration(&instance), hand);
         result.mWasUsed           = true;
         result.mStartUsingHandled = true;
     }

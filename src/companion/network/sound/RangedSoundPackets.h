@@ -10,23 +10,15 @@
 
 namespace companion {
 
-inline constexpr std::uint32_t kRangedSoundProtocolVersion = 1;
-
-// A client offers capability only. It cannot request sound playback on a server.
-class RangedSoundHelloPacket final : public ll::network::PacketBase<RangedSoundHelloPacket> {
-public:
-    std::uint32_t mVersion = kRangedSoundProtocolVersion;
-    std::uint64_t mNonce   = 0;
-
-    void                  write(BinaryStream& stream) const override;
-    Bedrock::Result<void> read(ReadOnlyBinaryStream& stream) override;
-};
-
 // The body is a native, manually serialized LevelSoundEventPacket. Keeping its
 // actor identifier/id/baby flag preserves resource-pack entity sound selection.
 class RangedSoundPacket final : public ll::network::PacketBase<RangedSoundPacket> {
 public:
-    std::uint64_t mNonce     = 0;
+    static constexpr std::string_view CustomPacketId{"mycompanion:ranged_sound"};
+    static constexpr uint             PacketVersion{2};
+    static constexpr auto             Side = ll::network::PacketSide::Client;
+    static constexpr bool             Optional{true};
+
     std::uint64_t mSequence  = 0;
     int           mDimension = 0;
     float         mRange     = 0;

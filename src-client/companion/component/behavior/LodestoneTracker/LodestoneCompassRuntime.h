@@ -4,6 +4,9 @@
 
 namespace companion {
 
+ll::Expected<> registerLodestoneFrameHooks();
+void           unregisterLodestoneFrameHooks();
+
 class LodestoneCompassFrames;
 
 [[nodiscard]] ll::Expected<>          enableLodestoneCompassRuntime();

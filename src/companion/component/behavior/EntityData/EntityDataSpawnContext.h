@@ -2,6 +2,7 @@
 
 #include "companion/component/structs/EntityData.h"
 
+#include <ll/api/Expected.h>
 #include <mc/deps/ecs/WeakEntityRef.h>
 
 #include <optional>
@@ -12,6 +13,17 @@ class Item;
 class ItemStackBase;
 
 namespace companion {
+
+ll::Expected<> registerProjectileHooks();
+void           unregisterProjectileHooks();
+ll::Expected<> registerDispenseHooks();
+void           unregisterDispenseHooks();
+ll::Expected<> registerSpawnHooks();
+void           unregisterSpawnHooks();
+ll::Expected<> registerArmorStandPlacementHook();
+void           unregisterArmorStandPlacementHook();
+ll::Expected<> registerSpawnEggHooks();
+void           unregisterSpawnEggHooks();
 
 // Owns the source description until a synchronous item operation finishes. An
 // empty nested operation is a barrier: it cannot inherit another item's data.

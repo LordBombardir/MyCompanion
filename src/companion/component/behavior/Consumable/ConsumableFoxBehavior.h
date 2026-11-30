@@ -1,11 +1,17 @@
 #pragma once
 
+#include <ll/api/Expected.h>
 #include <optional>
 
 class EatCarriedItemGoal;
 class Mob;
 
 namespace companion {
+
+ll::Expected<> registerConsumableFoxHooks();
+void           unregisterConsumableFoxHooks();
+ll::Expected<> registerFoxPickupHooks();
+void           unregisterFoxPickupHooks();
 
 class ConsumableFoxBehavior final {
 public:

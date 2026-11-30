@@ -48,9 +48,6 @@ void send(ServerPlayer& owner, ConsumableUseStatePacket const& state) {
         auto& player = static_cast<ServerPlayer&>(*alive);
         if (!dimension.isActorRelevantForPlayer(player, owner)) continue;
 
-        auto const nonce = sessions.nonce(player);
-        if (!nonce) continue;
-
         // Relevance queries can also re-enter before the send.
         aliveOwner = ownerRef.tryUnwrap();
         if (!aliveOwner || &*aliveOwner != &owner || owner.mRemoved || &owner.getLevel() != level
@@ -61,13 +58,11 @@ void send(ServerPlayer& owner, ConsumableUseStatePacket const& state) {
 
         alive = recipient.tryUnwrap();
         if (!alive || &*alive != &player || player.mRemoved || player.isClientSide() || &player.getLevel() != level
-            || player.getDimensionId() != dimensionId || sessions.nonce(player) != nonce) {
+            || player.getDimensionId() != dimensionId) {
             continue;
         }
 
-        auto packet   = state;
-        packet.mNonce = *nonce;
-        packet.sendTo(player);
+        if (ConsumableUseStatePacket::canSendTo(player)) state.sendTo(player);
     }
 }
 

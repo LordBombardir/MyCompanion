@@ -15,8 +15,7 @@ struct SpriteCalculatorRefs;
 
 namespace companion::interop {
 
-// Client26.51.1, shared frame/shelf renderer 0x5597650. Both callers
-// (0x55A4EA6 and 0x55CD3AE) build this temporary on their own stack.
+// Client 26.60.5, shared frame/shelf renderer at 0x598B360.
 // Offsets: context00, region08, position10, item20 (98 bytes), entityB8,
 // idC0, alphaC8, typeCC, ignoreLightingD0; native size/alignment D8/8.
 // References are borrowed; ItemStack has its normal native copy/destructor.

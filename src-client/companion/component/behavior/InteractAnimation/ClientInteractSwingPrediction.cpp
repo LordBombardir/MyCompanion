@@ -10,7 +10,6 @@
 #include <mc/world/level/Tick.h>
 
 #include <algorithm>
-#include <limits>
 #include <utility>
 
 namespace companion {
@@ -18,16 +17,16 @@ namespace companion {
 ClientInteractSwingPrediction::ClientInteractSwingPrediction(
     IClientInstance& client,
     ILevel const*    level,
-    std::uint64_t    nonce
+    std::uint64_t    generation
 )
 : mClient(client),
   mLevel(level),
-  mNonce(nonce) {}
+  mGeneration(generation) {}
 
 bool ClientInteractSwingPrediction::current(LocalPlayer const& player) const {
-    if (ClientInteractSwingSession::getInstance().nonce(mClient) != mNonce || !mLevel || mClient.getLevel() != mLevel
-        || mClient.getLocalPlayer() != &player || player.mRemoved || !player.isClientSide()
-        || &player.getLevel() != mLevel) {
+    if (ClientInteractSwingSession::getInstance().generation(mClient) != mGeneration || !mLevel
+        || mClient.getLevel() != mLevel || mClient.getLocalPlayer() != &player || player.mRemoved
+        || !player.isClientSide() || &player.getLevel() != mLevel) {
         return false;
     }
 
@@ -43,25 +42,14 @@ void ClientInteractSwingPrediction::invalidate() {
     mBaselineAnchor = 0;
     mOwner.reset();
     mActorId = 0;
-    // Request IDs and the accepted sequence are never reused within this nonce.
 }
 
 std::uint64_t ClientInteractSwingPrediction::begin(LocalPlayer& player, ActorSwingSource source, HandSlot hand) {
+    if (!InteractSwingRequestPacket::canSendToServer()) return 0;
     if (!current(player)) {
         invalidate();
         if (!current(player)) return 0;
     }
-
-    InteractSwingRequestPacket request;
-    request.mNonce  = mNonce;
-    request.mSource = source;
-    request.mHand   = hand;
-
-    if (mNextRequest == std::numeric_limits<std::uint64_t>::max()) return 0;
-
-    request.mRequestId   = mNextRequest + 1;
-    request.mSenderSubId = mClient.getClientSubId();
-    if (!request.isValid()) return 0;
 
     std::uint64_t const tick = player.getLevel().getCurrentTick().tickID;
     // Bound unanswered predictions, including a connection whose server stopped
@@ -79,9 +67,17 @@ std::uint64_t ClientInteractSwingPrediction::begin(LocalPlayer& player, ActorSwi
 
     if (mActorId == 0) return 0;
 
+    InteractSwingRequestPacket request;
+    request.mSource      = source;
+    request.mHand        = hand;
+    request.mActorId     = mActorId;
+    request.mSenderSubId = mClient.getClientSubId();
+    request.mRequestId   = ClientInteractSwingSession::getInstance().reserveRequestId(mClient, mGeneration);
+    if (!request.isValid()) return 0;
+
     // Snapshot capture calls native Item methods. Reserve both the ID and an
     // unsendable ordering barrier before those methods can re-enter begin().
-    mNextRequest = request.mRequestId;
+    mLastRequest = request.mRequestId;
     mPending.emplace(request.mRequestId, Pending{request, std::nullopt, std::nullopt, tick});
 
     auto before = ClientInteractSwingSnapshot::capture(player);
@@ -104,8 +100,9 @@ std::uint64_t ClientInteractSwingPrediction::begin(LocalPlayer& player, ActorSwi
 
 bool ClientInteractSwingPrediction::recordStart(LocalPlayer& player, std::uint64_t requestId) {
     if (!current(player) || !mPending.contains(requestId)) return false;
-    if (mPending.at(requestId).mAfter) return true;
-    if (!player.mSwinging || player.mSwingTime != -1) return false;
+    auto const& pending = mPending.at(requestId);
+    if (pending.mAfter) return true;
+    if (player.mSwingingHand.get() != pending.mRequest.mHand || player.mSwingTime != -1) return false;
 
     auto after = ClientInteractSwingSnapshot::capture(player);
     if (!after || !current(player)) return false;
@@ -150,6 +147,11 @@ void ClientInteractSwingPrediction::flush(LocalPlayer& player) {
         auto found =
             std::find_if(mPending.begin(), mPending.end(), [](auto const& entry) { return !entry.second.mSent; });
         if (found == mPending.end() || !found->second.mReady) return;
+        if (!InteractSwingRequestPacket::canSendToServer()) {
+            invalidate();
+            ClientInteractSwingSession::getInstance().retire(mClient, mGeneration);
+            return;
+        }
 
         auto const request  = found->second.mRequest;
         found->second.mSent = true;
@@ -160,7 +162,7 @@ void ClientInteractSwingPrediction::flush(LocalPlayer& player) {
         } catch (...) {
             invalidate();
 
-            ClientInteractSwingSession::getInstance().retire(mClient, mNonce);
+            ClientInteractSwingSession::getInstance().retire(mClient, mGeneration);
             return;
         }
     }
@@ -191,8 +193,8 @@ void ClientInteractSwingPrediction::project(LocalPlayer& player) {
 
 void ClientInteractSwingPrediction::receive(InteractSwingResultPacket const& result) {
     auto* player = mClient.getLocalPlayer();
-    if (!player || !current(*player) || !result.isValid() || result.mNonce != mNonce
-        || result.mSenderSubId != SubClientId::Server || result.mActorId != mActorId) {
+    if (!player || !current(*player) || !result.isValid() || result.mSenderSubId != SubClientId::Server
+        || result.mActorId != mActorId) {
         return;
     }
 
@@ -204,7 +206,7 @@ void ClientInteractSwingPrediction::receive(InteractSwingResultPacket const& res
     }
     if (result.mAccepted && result.mSequence > mAcceptedSequence) {
         auto confirmed = found->second.mAfter ? found->second.mAfter->confirmed(result.mState)
-                                              : found->second.mBefore->started(result.mState);
+                                              : found->second.mBefore->started(result.mHand, result.mState);
         if (!confirmed) return;
 
         mAcceptedSequence = result.mSequence;
@@ -219,7 +221,7 @@ void ClientInteractSwingPrediction::receive(InteractSwingResultPacket const& res
 
 void ClientInteractSwingPrediction::receiveDirect(InteractSwingResultPacket const& result) {
     auto* player = mClient.getLocalPlayer();
-    if (!player || !result.isValid() || !result.mAccepted || result.mRequestId != 0 || result.mNonce != mNonce
+    if (!player || !result.isValid() || !result.mAccepted || result.mRequestId != 0
         || result.mSenderSubId != SubClientId::Server
         || static_cast<std::uint64_t>(player->getRuntimeID()) != result.mActorId
         || result.mSequence <= mAcceptedSequence)
@@ -232,13 +234,13 @@ void ClientInteractSwingPrediction::receiveDirect(InteractSwingResultPacket cons
 
     // Capture the ordering boundary before native getters can re-enter. A newer
     // local prediction created during capture must still win visual priority.
-    auto const          boundary = mNextRequest;
+    auto const          boundary = mLastRequest;
     std::uint64_t const tick     = player->getLevel().getCurrentTick().tickID;
 
     auto before = ClientInteractSwingSnapshot::capture(*player);
     if (!before || !current(*player) || result.mSequence <= mAcceptedSequence) return;
 
-    auto started = before->started(result.mState);
+    auto started = before->started(result.mHand, result.mState);
     if (!started) return;
 
     if (!mOwner) {

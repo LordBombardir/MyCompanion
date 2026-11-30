@@ -97,8 +97,7 @@ void restoreStackCount(NetworkItemStackDescriptor& descriptor, int count) {
 
 } // namespace
 
-// Shared binary NetworkItemStackDescriptor reader, client 26.51.1 RVA 0xC41370.
-// Its unsigned-short count is unconditionally clamped to [1,64] at 0xC4154E.
+// The binary reader clamps the unsigned-short count to [1,64].
 // Wait for successful native decoding and actual component NBT before restoring
 // the count. Vanilla items, malformed packets, net IDs and stream state stay native.
 LL_STATIC_HOOK(
@@ -118,8 +117,7 @@ LL_STATIC_HOOK(
     return result;
 }
 
-// Cereal's NetworkItemStackDescriptor conversion (0x7EC2520) inlines its own
-// [1,64] clamp at 0x7EC277B, without calling the binary reader above.
+// Cereal inlines its own [1,64] clamp without calling the binary reader above.
 // Keep return storage explicit: RCX = output, RDX = destination, R8 = source.
 // Borrow the game's wrappers without copying or owning their contents.
 LL_STATIC_HOOK(
@@ -157,14 +155,14 @@ ll::Expected<> registerNetworkStackCountHook() {
 
     using namespace ll::memory_literals;
     sDescriptorReadTarget =
-        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 78 03 00 00 48 8D AC 24 80 00 00 00 48 C7 85 F0 02 00 00 FE FF FF FF 48 89 D7 48 89 CE C7 85 3C 02 00 00 00 00 00 00"_sig
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 68 03 00 00 48 8D AC 24 80 00 00 00 48 C7 85 E0 02 00 00 FE FF FF FF 48 89 D7 48 89 CE C7 85 7C 02 00 00 00 00 00 00 48 8D 95 80 02 00 00"_sig
             .resolve();
     if (!sDescriptorReadTarget) {
         return ll::makeStringError("Network stack descriptor reader signature not found");
     }
 
     sCerealDescriptorTarget =
-        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC C8 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 40 FE FF FF FF 49 89 D7 48 89 CE 0F B6 4A 24 80 F9 04 75 39"_sig
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC C8 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 40 FE FF FF FF 49 89 D7 48 89 CE 0F B6 42 24 3C 04 75 ?? 49 8B 47 28 48 8D 0D ?? ?? ?? ?? 48 89 4E 10 C7 46 20 5F 72 B5 48 48 C7 46 18 00 00 00 00 C6 46 24 00 48 C7 06 00 00 00 00 48 89 46 28 0F 57 C0 0F 11 46 30 E9 ?? ?? ?? ??"_sig
             .resolve();
     if (!sCerealDescriptorTarget) {
         return ll::makeStringError("Cereal network stack descriptor converter signature not found");

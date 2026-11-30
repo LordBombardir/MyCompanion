@@ -51,10 +51,10 @@ ll::Expected<> enableConsumableEquipmentQuery() {
 
     using namespace ll::memory_literals;
 
-    // query.get_equipped_item_name registration -> invoker vtable -> .pdata
-    // entry 0x221B950, client 26.51.1. No global query object is replaced.
-    sTarget = "55 56 57 53 48 83 EC 38 48 8D 6C 24 30 48 C7 45 00 FE FF FF FF 4C 89 C3 48 89 D6 8B 05 ?? ?? ?? ??"_sig
-                  .resolve();
+    // TODO: Request a typed MoLang hook for query.get_equipped_item_name.
+    sTarget =
+        "55 56 57 53 48 83 EC 48 48 8D 6C 24 40 48 C7 45 00 FE FF FF FF 4C 89 C7 48 89 D6 8B 05 ?? ?? ?? ?? 65 48 8B 0C 25 58 00 00 00"_sig
+            .resolve();
     if (!sTarget) {
         return ll::makeStringError("Consumable equipment-name query signature not found");
     }

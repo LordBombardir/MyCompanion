@@ -36,60 +36,20 @@ void ClientConsumableUseSession::beginConnection(
 ) {
     auto const    sub   = client.getClientSubId();
     ILevel const* level = client.getLevel();
-
-    ConsumableUseHelloPacket hello;
-    {
-        std::lock_guard lock(mMutex);
-        std::erase_if(mConnections, [&](auto const& entry) {
-            return entry.mCallback == &callback || entry.mClient == &client;
-        });
-
-        if (!mEnabled || static_cast<unsigned>(sub) > 3 || mConnections.size() >= 4
-            || mNextNonce == std::numeric_limits<std::uint64_t>::max())
-            return;
-
-        hello.mSenderSubId = sub;
-        hello.mNonce       = ++mNextNonce;
-        mConnections.push_back({source, &callback, &client, sub, hello.mNonce, false, level, 0, {}});
+    std::lock_guard lock(mMutex);
+    std::erase_if(mConnections, [&](auto const& entry) {
+        return entry.mCallback == &callback || entry.mClient == &client;
+    });
+    if (!mEnabled || static_cast<unsigned>(sub) > 3 || mConnections.size() >= 4
+        || mNextGeneration == std::numeric_limits<std::uint64_t>::max()) {
+        return;
     }
-
-    // Local delivery may synchronously deliver Welcome. Publish first, send
-    // without the mutex, and remove only this generation if sending fails.
-    try {
-        hello.sendToServer();
-    } catch (...) {
-        std::lock_guard lock(mMutex);
-        std::erase_if(mConnections, [&](auto const& entry) {
-            return entry.mCallback == &callback && entry.mNonce == hello.mNonce;
-        });
-
-        throw;
-    }
+    mConnections.push_back({source, &callback, &client, sub, ++mNextGeneration, level, 0, {}});
 }
 
 void ClientConsumableUseSession::endConnection(NetEventCallback& callback) {
     std::lock_guard lock(mMutex);
     std::erase_if(mConnections, [&](auto const& entry) { return entry.mCallback == &callback; });
-}
-
-void ClientConsumableUseSession::receive(
-    NetworkIdentifier const&          source,
-    NetEventCallback&                 callback,
-    ConsumableUseWelcomePacket const& packet
-) {
-    if (packet.mVersion != kConsumableUseProtocolVersion || packet.mNonce == 0
-        || packet.mSenderSubId != SubClientId::Server)
-        return;
-
-    std::lock_guard lock(mMutex);
-    if (!mEnabled) return;
-
-    for (auto& connection : mConnections) {
-        if (connection.mCallback == &callback && connection.mServer == source && connection.mNonce == packet.mNonce) {
-            connection.mReady = true;
-            return;
-        }
-    }
 }
 
 void ClientConsumableUseSession::receive(
@@ -108,15 +68,16 @@ void ClientConsumableUseSession::receive(
     IClientInstance* client = nullptr;
 
     SubClientId sub = SubClientId::PrimaryClient;
+    std::uint64_t generation = 0;
     {
         std::lock_guard lock(mMutex);
         if (!mEnabled) return;
 
         for (auto const& entry : mConnections) {
-            if (entry.mCallback == &callback && entry.mServer == source && entry.mNonce == packet.mNonce && entry.mReady
-                && newer(entry)) {
+            if (entry.mCallback == &callback && entry.mServer == source && newer(entry)) {
                 client = entry.mClient;
                 sub    = entry.mSubId;
+                generation = entry.mGeneration;
                 break;
             }
         }
@@ -163,8 +124,8 @@ void ClientConsumableUseSession::receive(
 
     for (auto& connection : mConnections) {
         if (connection.mClient != client || connection.mSubId != sub || connection.mCallback != &callback
-            || connection.mServer != source || connection.mNonce != packet.mNonce || !connection.mReady
-            || !newer(connection) || (connection.mLevel && connection.mLevel != level)) {
+            || connection.mServer != source || connection.mGeneration != generation || !newer(connection)
+            || (connection.mLevel && connection.mLevel != level)) {
             continue;
         }
 
@@ -206,7 +167,7 @@ ClientConsumableUseSession::state(Player const& player, ItemStackBase const* ren
     struct Candidate {
         IClientInstance* mClient;
         SubClientId      mSubId;
-        std::uint64_t    mNonce;
+        std::uint64_t    mGeneration;
         Pose             mPose;
     };
 
@@ -216,11 +177,11 @@ ClientConsumableUseSession::state(Player const& player, ItemStackBase const* ren
         if (!mEnabled) return std::nullopt;
 
         for (auto const& connection : mConnections) {
-            if (!connection.mReady || connection.mLevel != level) continue;
+            if (connection.mLevel != level) continue;
 
             auto found = connection.mPoses.find(actorId);
             if (found != connection.mPoses.end()) {
-                candidates.push_back({connection.mClient, connection.mSubId, connection.mNonce, found->second});
+                candidates.push_back({connection.mClient, connection.mSubId, connection.mGeneration, found->second});
             }
         }
     }
@@ -250,7 +211,7 @@ ClientConsumableUseSession::state(Player const& player, ItemStackBase const* ren
         if (!mEnabled) return std::nullopt;
 
         for (auto const& connection : mConnections) {
-            if (!connection.mReady || connection.mClient != candidate.mClient || connection.mNonce != candidate.mNonce
+            if (connection.mClient != candidate.mClient || connection.mGeneration != candidate.mGeneration
                 || connection.mLevel != level) {
                 continue;
             }

@@ -17,14 +17,16 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     &Player::startUsingItem,
     void,
     ItemStack const& item,
-    int              duration
+    int              duration,
+    HandSlot         hand
 ) {
     auto const owner = getEntityContext().getWeakRef();
 
     ItemStack const source(item);
 
     auto const native  = ConsumableBehavior::nativeDuration(item);
-    auto const kinetic = KineticWeaponBehavior::durationOverride(item, native);
+    auto const kinetic =
+        hand == HandSlot::Mainhand ? KineticWeaponBehavior::durationOverride(item, native) : std::nullopt;
     auto const custom  = kinetic ? std::nullopt : ConsumableBehavior::durationOverride(item, native);
 
     if (kinetic) duration = *kinetic;
@@ -32,7 +34,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     {
         KineticWeaponStartContext const context(getEntityContext(), KineticWeaponStartContext::Source::ItemInUse);
-        origin(item, duration);
+        origin(item, duration, hand);
     }
 
     auto alive = owner.tryUnwrap();

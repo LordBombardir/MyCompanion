@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ll/api/Expected.h>
 #include <mc/util/MolangScriptArg.h>
 #include <mc/util/MolangVariableIndex.h>
 #include <mc/world/item/HandSlot.h>
@@ -16,6 +17,9 @@ class RenderParams;
 class ItemStackBase;
 
 namespace companion {
+
+ll::Expected<> registerConsumablePlayerAnimationHooks();
+void           unregisterConsumablePlayerAnimationHooks();
 
 // Supplies native controller inputs only while calculating this actor's pose.
 // Values, their original types and nested scopes are restored on exit.

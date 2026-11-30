@@ -66,15 +66,17 @@ ll::Expected<> applyEnchantabilityReadPatch() {
     if (sPatched) return {};
     using namespace ll::memory_literals;
 
-    // Whole virtual-call sequences, 26.51.1: client table343C08F/costs32601B1/picker325F3D1;
-    // BDS table2FB84BF/costs1B63DD1/picker1B62FF1. Registers/lengths match in both binaries.
-    // Do not hook the folded default getter.
+    // Replace the whole virtual call. The default getter is folded into other functions.
     std::array const addresses{
         static_cast<unsigned char*>(
-            "48 8B 01 48 8B 80 C8 01 00 00 FF 15 ?? ?? ?? ?? 85 C0 0F 8E ?? ?? ?? ??"_sig.resolve()
+            "48 8B 01 48 8B 80 C8 01 00 00 FF 15 ?? ?? ?? ?? 90 85 C0 0F 8E ?? ?? ?? ?? 48 8B 4E 30"_sig.resolve()
         ),
-        static_cast<unsigned char*>("48 8B 01 48 8B 80 C8 01 00 00 FF 15 ?? ?? ?? ?? 85 C0 4C 8B 7D F8"_sig.resolve()),
-        static_cast<unsigned char*>("48 8B 80 C8 01 00 00 48 89 D9 FF 15 ?? ?? ?? ?? 89 C6"_sig.resolve()),
+        static_cast<unsigned char*>(
+            "48 8B 01 48 8B 80 C8 01 00 00 FF 15 ?? ?? ?? ?? 90 85 C0 4C 8B 7D F8"_sig.resolve()
+        ),
+        static_cast<unsigned char*>(
+            "48 8B 80 C8 01 00 00 48 89 D9 FF 15 ?? ?? ?? ?? 90 89 C7 03 BD B0 00 00 00"_sig.resolve()
+        ),
     };
 
     for (std::size_t i = 0; i < addresses.size(); ++i) {

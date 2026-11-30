@@ -22,14 +22,15 @@ namespace companion {
 
 namespace {
 
-constexpr std::size_t kInstructionSize = 7;
+constexpr std::array<std::size_t, 2> kReadSizes{8, 7};
 constexpr std::size_t kRelayStride     = 16;
 constexpr std::size_t kRelayPageSize   = 4096;
 
 struct AnimationRead {
     unsigned char*                              mAddress = nullptr;
-    std::array<unsigned char, kInstructionSize> mOriginal;
-    std::array<unsigned char, kInstructionSize> mReplacement;
+    std::size_t                                 mSize    = 0;
+    std::array<unsigned char, kReadSizes[0]>      mOriginal;
+    std::array<unsigned char, kReadSizes[0]>      mReplacement;
 };
 
 std::array<AnimationRead, 2> sReads;
@@ -70,7 +71,7 @@ void* allocateNear(std::uintptr_t target) {
 
 bool writeInstructions(bool install) {
     auto const size = reinterpret_cast<std::uintptr_t>(sReads[1].mAddress)
-                    - reinterpret_cast<std::uintptr_t>(sReads[0].mAddress) + kInstructionSize;
+                    - reinterpret_cast<std::uintptr_t>(sReads[0].mAddress) + sReads[1].mSize;
 
     DWORD previous = 0;
     // The render lock guarantees no adapter/relay is active. Pause other threads
@@ -80,7 +81,7 @@ bool writeInstructions(bool install) {
 
     for (auto const& read : sReads) {
         auto const& bytes = install ? read.mReplacement : read.mOriginal;
-        std::memcpy(read.mAddress, bytes.data(), bytes.size());
+        std::memcpy(read.mAddress, bytes.data(), read.mSize);
     }
 
     FlushInstructionCache(GetCurrentProcess(), sReads[0].mAddress, size);
@@ -97,10 +98,11 @@ ll::Expected<> applyConsumableUseAnimationPatch() {
     if (sPatched) return {};
     using namespace ll::memory_literals;
 
-    // Client 26.51.1, renderFirstPerson: 0x47CBE33 (xorps/cmp),
-    // 0x47CBF1C (movzx/lea). Both windows replace whole instructions.
-    auto* test =
-        static_cast<unsigned char*>("0F 57 FF 80 78 36 00 75 ?? 48 8B 45 68 F3 0F 10 80 0C 04 00 00"_sig.resolve());
+    // Client 26.60.5, renderFirstPerson: 0x532EDDC (xorps/cmp),
+    // 0x532EEF3 (movzx/lea). Both windows replace whole instructions.
+    auto* test = static_cast<unsigned char*>(
+        "45 0F 57 D2 80 78 36 00 75 ?? 45 0F 57 D2 48 8B 85 08 01 00 00 80 B8 5D 04 00 00 01"_sig.resolve()
+    );
     auto* load = static_cast<unsigned char*>(
         "0F B6 71 36 8D 46 FF 83 F8 0B 0F 87 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 63 04 82"_sig.resolve()
     );
@@ -108,7 +110,7 @@ ll::Expected<> applyConsumableUseAnimationPatch() {
     auto const testAddress = reinterpret_cast<std::uintptr_t>(test);
     auto const loadAddress = reinterpret_cast<std::uintptr_t>(load);
 
-    if (!test || !load || loadAddress <= testAddress || loadAddress - testAddress >= 4096) {
+    if (!test || !load || loadAddress < testAddress + kReadSizes[0] || loadAddress - testAddress >= kRelayPageSize) {
         return ll::makeStringError("Consumable first-person animation read signatures not found");
     }
 
@@ -134,9 +136,10 @@ ll::Expected<> applyConsumableUseAnimationPatch() {
 
         auto& read    = sReads[i];
         read.mAddress = addresses[i];
+        read.mSize    = kReadSizes[i];
 
-        std::memcpy(read.mOriginal.data(), read.mAddress, kInstructionSize);
-        read.mReplacement = {0xE8, 0, 0, 0, 0, 0x90, 0x90};
+        std::memcpy(read.mOriginal.data(), read.mAddress, read.mSize);
+        read.mReplacement = {0xE8, 0, 0, 0, 0, 0x90, 0x90, 0x90};
 
         auto const distance =
             reinterpret_cast<std::intptr_t>(relay) - (reinterpret_cast<std::intptr_t>(read.mAddress) + 5);

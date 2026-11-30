@@ -4,6 +4,9 @@
 
 namespace companion {
 
+ll::Expected<> registerMolangInitializationHook();
+void           unregisterMolangInitializationHook();
+
 ll::Expected<> enableCustomModelDataRuntime();
 void           disableCustomModelDataRuntime();
 

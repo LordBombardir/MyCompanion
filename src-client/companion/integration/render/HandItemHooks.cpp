@@ -9,6 +9,8 @@
 #include <mc/world/actor/player/Player.h>
 #include <mc/world/item/ItemStack.h>
 
+#include <optional>
+
 namespace companion {
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -34,30 +36,17 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     auto const& visual = model.stack(stack);
 
+    std::optional<InteractRenderContext> offhand;
+    if (!mainHand && actor.isPlayer()
+        && (static_cast<unsigned>(flags) & static_cast<unsigned>(ItemContextFlags::FirstPersonPass)) != 0) {
+        offhand.emplace(static_cast<Player*>(&actor), stack, HandSlot::Offhand);
+    }
+
     ProfileRenderContext const         profile(visual, space);
     InteractItemTransformContext const interaction(context, actor, visual, flags, mainHand);
     KineticItemTransformContext const  kinetic(context, actor, visual, flags, mainHand);
 
     origin(context, actor, visual, json, flags, matrix, mainHand);
-}
-
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    OffhandItemComponentsHook,
-    ll::memory::HookPriority::Normal,
-    ItemInHandRenderer,
-    &ItemInHandRenderer::renderOffhandItem,
-    void,
-    BaseActorRenderContext& context,
-    Player&                 player,
-    ItemContextFlags        flags
-) {
-    ItemStack const& stack = mOffHandItem;
-
-    ProfileRenderContext const         profile(stack, ProfileRenderSpace::Hand);
-    InteractRenderContext const        interaction(&player, stack, HandSlot::Offhand);
-    InteractItemTransformContext const transform(context, player, stack, flags, false);
-
-    origin(context, player, flags);
 }
 
 } // namespace companion

@@ -19,7 +19,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 ) {
     if (DamageResistantBehavior::protects(mItem, source)) {
         ActorHurtResult result{};
-        result.mHurtOrDamage         = false;
+        result.mType                 = ActorHurtResult::Type::NotHurt;
         result.mShouldAllowKnockback = false;
         return result;
     }

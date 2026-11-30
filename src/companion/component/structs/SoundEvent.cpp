@@ -1,10 +1,34 @@
 #include "companion/component/structs/SoundEvent.h"
 
-#include <mc/world/level/block/LevelSoundEventMap.h>
+#include "companion/interop/X64RipRelative.h"
 
+#include <ll/api/memory/Signature.h>
+#include <mc/util/BidirectionalUnorderedMap.h>
+
+#include <algorithm>
+#include <cctype>
 #include <unordered_map>
 
 namespace companion {
+namespace {
+
+using NativeSound = SharedTypes::Legacy::LevelSoundEvent;
+using SoundNames  = BidirectionalUnorderedMap<std::string, NativeSound>;
+static_assert(offsetof(SoundNames, mLeft) == 0x40);
+
+SoundNames const* soundNames() {
+    using namespace ll::memory_literals;
+    // TODO: Request MCAPI for LevelSoundEventMap::map(). This LEA refers to its reverse map.
+    static auto const* names = []() -> SoundNames const* {
+        auto const* lea =
+            "48 8D 0D ?? ?? ?? ?? 48 8D 75 B8 4C 8D 45 10 48 89 F2 E8 ?? ?? ?? ?? 90 48 8D 4D 60"_sig.resolve();
+        return lea ? reinterpret_cast<SoundNames const*>(ripRelativeAddress(lea) - offsetof(SoundNames, mLeft))
+                   : nullptr;
+    }();
+    return names;
+}
+
+} // namespace
 
 SoundEvent::SoundEvent() { mSoundId = std::monostate{}; }
 
@@ -42,8 +66,11 @@ bool SoundEvent::empty() const { return std::holds_alternative<std::monostate>(m
 
 std::string SoundEvent::toString() const {
     auto const& var = mSoundId;
-    if (std::holds_alternative<SharedTypes::Legacy::LevelSoundEvent>(var)) {
-        return LevelSoundEventMap::getName(std::get<SharedTypes::Legacy::LevelSoundEvent>(var));
+    if (auto const* event = std::get_if<NativeSound>(&var)) {
+        if (auto const* names = soundNames()) {
+            auto const it = names->mLeft.find(*event);
+            if (it != names->mLeft.end()) return it->second;
+        }
     }
     if (std::holds_alternative<std::string>(var)) {
         return std::get<std::string>(var);
@@ -85,9 +112,13 @@ SoundEvent SoundEvent::fromString(std::string_view name, std::optional<float> ra
         return SoundEvent{it->second, range};
     }
 
-    auto const mapped = LevelSoundEventMap::getId(std::string(cleaned));
-    if (mapped != SharedTypes::Legacy::LevelSoundEvent::Undefined) {
-        return SoundEvent{mapped, range};
+    if (auto const* names = soundNames()) {
+        std::string lower(cleaned);
+        std::ranges::transform(lower, lower.begin(), [](unsigned char ch) {
+            return static_cast<char>(std::tolower(ch));
+        });
+        auto const it = names->mRight.find(lower);
+        if (it != names->mRight.end() && it->second != NativeSound::Undefined) return SoundEvent{it->second, range};
     }
 
     return SoundEvent{std::string(name), range};

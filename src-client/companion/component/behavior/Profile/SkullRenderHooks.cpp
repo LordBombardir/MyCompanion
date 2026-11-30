@@ -7,6 +7,7 @@
 #include "companion/component/behavior/Profile/ProfileRenderContext.h"
 #include "companion/component/behavior/Profile/ProfileTexturePlayback.h"
 #include "companion/profile/ProfileResolver.h"
+#include "companion/runtime/SignatureHooks.h"
 
 #include <ll/api/memory/Hook.h>
 #include <mc/client/game/IClientInstance.h>
@@ -23,6 +24,7 @@
 #include <mc/world/level/BlockSource.h>
 #include <mc/world/level/block/actor/component/IVanillaRenderBlockActorComponent.h>
 
+#include <array>
 #include <chrono>
 #include <mutex>
 #include <unordered_map>
@@ -30,6 +32,10 @@
 namespace companion {
 
 namespace {
+
+void* sPlacedSkullTarget = nullptr;
+void* sGuiSkullTarget    = nullptr;
+void* sRenderSkullTarget = nullptr;
 
 std::mutex                       sTextureMutex;
 std::weak_ptr<mce::TextureGroup> sTextureGroup;
@@ -97,7 +103,7 @@ void updateAnimation(mce::TextureGroup& group, UploadedTexture& texture) {
     }
 }
 
-mce::TexturePtr skinTexture(
+std::optional<mce::TexturePtr> skinTexture(
     BaseActorRenderContext&       context,
     ResolvedProfileTexture const& skin,
     ProfileHeadLayer              layer,
@@ -208,12 +214,12 @@ public:
         }
 
         auto texture = skinTexture(context, skin, layer, geometry);
-        if (!texture.mClientTexture.get()) {
+        if (!texture || !texture->mClientTexture.get()) {
             mGeometry.reset();
             return;
         }
 
-        mBinding = std::move(texture);
+        mBinding = std::move(*texture);
         mApplied = true;
 
         if (geometry) {
@@ -259,12 +265,12 @@ void tickProfileTextures() {
     }
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     ProfilePlacedSkullRenderHook,
     ll::memory::HookPriority::Normal,
-    SkullBlockRenderer,
-    &SkullBlockRenderer::$render,
+    reinterpret_cast<std::uintptr_t>(sPlacedSkullTarget),
     void,
+    SkullBlockRenderer&     renderer,
     BaseActorRenderContext& context,
     BlockActorRenderData&   data
 ) {
@@ -277,15 +283,15 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     ProfileRenderContext guard(std::move(profile), space);
-    origin(context, data);
+    origin(renderer, context, data);
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     ProfileGuiSkullRenderHook,
     ll::memory::HookPriority::Normal,
-    SkullBlockRenderer,
-    &SkullBlockRenderer::renderInGui,
+    reinterpret_cast<std::uintptr_t>(sGuiSkullTarget),
     void,
+    SkullBlockRenderer&           renderer,
     BaseActorRenderContext&       context,
     dragon::RenderMetadata const& metadata,
     BlockActor&                   actor,
@@ -303,28 +309,28 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     auto const* profile = ProfileRenderContext::current();
     if (!profile) {
-        origin(context, metadata, actor, name, x, y, scale, light, glint);
+        origin(renderer, context, metadata, actor, name, x, y, scale, light, glint);
         return;
     }
 
     auto const resolved = ClientProfileCache::getInstance().resolve(*profile);
     {
-        SkullTextureScope texture(*this, context, resolved.mSkin, ProfileHeadLayer::Base, 1.0f, true);
-        origin(context, metadata, actor, name, x, y, scale, light, glint);
+        SkullTextureScope texture(renderer, context, resolved.mSkin, ProfileHeadLayer::Base, 1.0f, true);
+        origin(renderer, context, metadata, actor, name, x, y, scale, light, glint);
     }
 
-    SkullTextureScope outer(*this, context, resolved.mSkin, ProfileHeadLayer::Outer, 1.0f, true);
+    SkullTextureScope outer(renderer, context, resolved.mSkin, ProfileHeadLayer::Outer, 1.0f, true);
     if (outer.applied()) {
-        origin(context, metadata, actor, name, x, y, scale, light, glint);
+        origin(renderer, context, metadata, actor, name, x, y, scale, light, glint);
     }
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     ProfileSkullTextureHook,
     ll::memory::HookPriority::Normal,
-    SkullBlockRenderer,
-    &SkullBlockRenderer::renderSkull,
+    reinterpret_cast<std::uintptr_t>(sRenderSkullTarget),
     void,
+    SkullBlockRenderer&           renderer,
     BaseActorRenderContext&       context,
     dragon::RenderMetadata const& metadata,
     Vec3 const&                   position,
@@ -341,15 +347,29 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     auto const* profile = ProfileRenderContext::current();
     if (!profile) {
-        origin(context, metadata, position, face, rotation, name, material, forcedTexture, breaking, animation, glint);
+        origin(
+            renderer,
+            context,
+            metadata,
+            position,
+            face,
+            rotation,
+            name,
+            material,
+            forcedTexture,
+            breaking,
+            animation,
+            glint
+        );
         return;
     }
 
     auto const transform = ProfileHeadTransform::get(ProfileRenderContext::space(), position, face, rotation);
     auto const resolved  = ClientProfileCache::getInstance().resolve(*profile);
     {
-        SkullTextureScope texture(*this, context, resolved.mSkin, ProfileHeadLayer::Base, transform.mScale);
+        SkullTextureScope texture(renderer, context, resolved.mSkin, ProfileHeadLayer::Base, transform.mScale);
         origin(
+            renderer,
             context,
             metadata,
             transform.mPosition,
@@ -364,9 +384,10 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         );
     }
 
-    SkullTextureScope outer(*this, context, resolved.mSkin, ProfileHeadLayer::Outer, transform.mScale);
+    SkullTextureScope outer(renderer, context, resolved.mSkin, ProfileHeadLayer::Outer, transform.mScale);
     if (outer.applied()) {
         origin(
+            renderer,
             context,
             metadata,
             transform.mPosition,
@@ -381,5 +402,31 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         );
     }
 }
+
+namespace {
+using namespace ll::memory_literals;
+// TODO: Request MCAPI for the placed, GUI and shared skull render methods.
+constexpr std::array kHooks{
+    SignatureHook::bind<ProfilePlacedSkullRenderHook>(
+        "SkullBlockRenderer::render",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 01 00 00 48 8D AC 24 80 00 00 00 0F 29 BD 80 00 00 00 0F 29 75 70 48 C7 45 68 FE FF FF FF 4D 89 C6"_sig,
+        sPlacedSkullTarget
+    ),
+    SignatureHook::bind<ProfileGuiSkullRenderHook>(
+        "SkullBlockRenderer::renderInGui",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 78 01 00 00 48 8D AC 24 80 00 00 00 44 0F 29 A5 E0 00 00 00 44 0F 29 9D D0 00 00 00 44 0F 29 95 C0 00 00 00 44 0F 29 8D B0 00 00 00 44 0F 29 85 A0 00 00 00 0F 29 BD 90 00 00 00 0F 29 B5 80 00 00 00 48 C7 45 78 FE FF FF FF 4C 89 45 28"_sig,
+        sGuiSkullTarget
+    ),
+    SignatureHook::bind<ProfileSkullTextureHook>(
+        "SkullBlockRenderer::renderSkull",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC F8 00 00 00 48 8D AC 24 80 00 00 00 0F 29 75 60 48 C7 45 58 FE FF FF FF 4C 89 45 18"_sig,
+        sRenderSkullTarget
+    ),
+};
+} // namespace
+
+ll::Expected<> registerProfileSkullRenderHooks() { return installSignatureHooks(kHooks); }
+
+void unregisterProfileSkullRenderHooks() { (void)removeSignatureHooks(kHooks); }
 
 } // namespace companion

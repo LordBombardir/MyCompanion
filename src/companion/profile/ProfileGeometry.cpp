@@ -105,7 +105,7 @@ bool readVector(Json::Value const& value, std::array<float, 3>& result) {
         if (!value[i].isNumeric()) {
             return false;
         }
-        result[i] = value[i].asFloat(0);
+        result[i] = static_cast<float>(value[i].asDouble(0.0));
         if (!std::isfinite(result[i]) || std::abs(result[i]) > 4096) {
             return false;
         }

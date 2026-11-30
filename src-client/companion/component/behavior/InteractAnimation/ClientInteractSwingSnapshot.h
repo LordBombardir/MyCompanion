@@ -2,6 +2,7 @@
 
 #include "companion/component/behavior/InteractAnimation/InteractSwingOperation.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 
@@ -19,12 +20,13 @@ public:
     [[nodiscard]] bool correct(Mob& mob, std::optional<InteractSwingState> state, std::uint64_t elapsedTicks) const;
 
     [[nodiscard]] std::optional<ClientInteractSwingSnapshot> confirmed(std::optional<InteractSwingState> state) const;
-    [[nodiscard]] std::optional<ClientInteractSwingSnapshot> started(std::optional<InteractSwingState> state) const;
+    [[nodiscard]] std::optional<ClientInteractSwingSnapshot>
+    started(HandSlot hand, std::optional<InteractSwingState> state) const;
 
 private:
     struct Progress {
         int   mTime;
-        bool  mSwinging;
+        std::optional<HandSlot> mSwingingHand;
         float mCurrent;
         float mPrevious;
     };
@@ -34,10 +36,11 @@ private:
         Level const&                      level,
         std::optional<InteractSwingState> state,
         Progress                          progress,
-        int                               nativeDuration
+        std::array<int, 2>                nativeDurations
     );
 
     [[nodiscard]] Progress advance(int duration, std::uint64_t elapsedTicks) const;
+    [[nodiscard]] int      nativeDuration() const;
     [[nodiscard]] bool
     apply(Mob& mob, std::optional<InteractSwingState> state, int duration, std::uint64_t elapsedTicks) const;
 
@@ -45,7 +48,7 @@ private:
     Level const*                      mLevel;
     std::optional<InteractSwingState> mState;
     Progress                          mProgress;
-    int                               mNativeDuration;
+    std::array<int, 2>                mNativeDurations;
 };
 
 } // namespace companion

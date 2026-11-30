@@ -2,9 +2,14 @@
 
 #include "companion/component/behavior/UseCooldown/UseCooldownBehavior.h"
 
+#include <ll/api/Expected.h>
+
 class Item;
 
 namespace companion {
+
+ll::Expected<> registerCooldownCategoryHooks();
+void           unregisterCooldownCategoryHooks();
 
 // A scope owns the parsed settings: consuming the last item cannot invalidate them.
 // The previous scope is restored for nested item actions and UI rendering.

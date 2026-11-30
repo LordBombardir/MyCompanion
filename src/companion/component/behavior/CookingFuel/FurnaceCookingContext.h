@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTag.h>
 
 #include <optional>
@@ -8,6 +9,9 @@ class FurnaceBlockActor;
 class ItemStackBase;
 
 namespace companion {
+
+ll::Expected<> enableCookingFuelRuntime();
+void           disableCookingFuelRuntime();
 
 class FurnaceCookingContext final {
 public:

@@ -162,16 +162,16 @@ InteractSwingOperation::InteractSwingOperation(
 
 InteractSwingOperation::~InteractSwingOperation() { mCurrent = mPrevious; }
 
-std::optional<int> InteractSwingOperation::durationOverride(Mob const& mob) {
+std::optional<int> InteractSwingOperation::durationOverride(Mob const& mob, HandSlot hand) {
     if (NativeDurationScope::contains(mob)) return std::nullopt;
 
     auto const current = state(mob);
-    return current ? std::optional{current->mModifiedDuration} : std::nullopt;
+    return current && current->mHand == hand ? std::optional{current->mModifiedDuration} : std::nullopt;
 }
 
-int InteractSwingOperation::nativeDuration(Mob const& mob) {
+int InteractSwingOperation::nativeDuration(Mob const& mob, HandSlot hand) {
     NativeDurationScope scope(mob);
-    return mob.getModifiedSwingDuration();
+    return readSwingDuration(mob, hand);
 }
 
 bool InteractSwingOperation::replaceState(
@@ -237,9 +237,10 @@ void InteractSwingOperation::finish(bool accepted) {
 
 std::optional<InteractSwingState> InteractSwingOperation::state(Mob const& mob) {
     if (!sEnabled.load()) return std::nullopt;
-    bool const finishing = !mob.mSwinging && mob.mAttackAnim == 0.0f && mob.mOAttackAnim > 0.0f;
+    auto const swingingHand = mob.mSwingingHand.get();
+    bool const finishing    = !swingingHand && mob.mAttackAnim == 0.0f && mob.mOAttackAnim > 0.0f;
 
-    if (!mob.mRemoved && (mob.mSwinging || finishing) && mob.mSwingTime >= -1) {
+    if (!mob.mRemoved && (swingingHand || finishing) && mob.mSwingTime >= -1) {
         // Native start sets the counter to -1 before sending packets/events.
         // During its initial eligibility check the old nonnegative counter still
         // uses the previous swing's duration. Other actors never inherit a scope.
@@ -256,7 +257,9 @@ std::optional<InteractSwingState> InteractSwingOperation::state(Mob const& mob) 
         if (it == sSwings.end()) return std::nullopt;
 
         auto owner = it->second.mOwner.tryUnwrap();
-        if (owner && &*owner == &mob) return it->second.mState;
+        if (owner && &*owner == &mob && (!swingingHand || *swingingHand == it->second.mState.mHand)) {
+            return it->second.mState;
+        }
 
         sSwings.erase(it);
         return std::nullopt;
@@ -271,6 +274,7 @@ std::optional<InteractSwingState> InteractSwingOperation::state(Mob const& mob) 
 ll::Expected<> enableInteractAnimationRuntime() {
     std::lock_guard lock(sMutex);
     if (sEnabled.load()) return {};
+    if (auto result = registerSwingHooks(); !result) return result;
 
     sSwings.clear();
     sEnabled.store(true);
@@ -279,6 +283,7 @@ ll::Expected<> enableInteractAnimationRuntime() {
 
 void disableInteractAnimationRuntime() {
     sEnabled.store(false);
+    unregisterSwingHooks();
     std::lock_guard lock(sMutex);
 
     sSwings.clear();

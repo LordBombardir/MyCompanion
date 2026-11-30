@@ -1,6 +1,7 @@
 #include "companion/network/sound/ClientRangedSoundSession.h"
 
 #include "companion/network/sound/RangedSoundPackets.h"
+#include "companion/runtime/SignatureHooks.h"
 
 #include <ll/api/memory/Hook.h>
 #include <mc/client/game/IClientInstance.h>
@@ -14,12 +15,16 @@
 #include <mc/network/packet/LevelSoundEventPacket.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <utility>
 
 namespace companion {
 namespace {
+
+void* sPlaySoundTarget         = nullptr;
+void* sPlayDeferredSoundTarget = nullptr;
 
 // Scoped to native decoding/dispatch of one authenticated server sound. No
 // resource definitions or global audio settings are changed.
@@ -72,12 +77,12 @@ bool insideRange(Vec3 const& listener, Vec3 const& position, float range) {
 
 // The renderer performs its own distance check before reaching SoundEngine.
 // Adjust here, retaining native pitch, subtitles and spatial source position.
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     RangedLevelSoundHook,
     ll::memory::HookPriority::Normal,
-    LevelRendererPlayer,
-    &LevelRendererPlayer::playSound,
+    reinterpret_cast<std::uintptr_t>(sPlaySoundTarget),
     void,
+    LevelRendererPlayer const&       renderer,
     std::string const&               name,
     Vec3 const&                      position,
     float                            volume,
@@ -89,21 +94,21 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     if (playback && playback->matchesPosition(position)) {
         // A shared client level can notify several split-screen renderers. Each
         // sub-client receives its own authenticated packet, so dispatch once.
-        if (!playback->matchesClient(*this)) return;
+        if (!playback->matchesClient(renderer)) return;
 
         volume = std::max(playback->mRange / 16.0f, std::numeric_limits<float>::min());
     }
 
     SuspendPlayback suspend;
-    origin(name, position, volume, pitch, isLocalPlayer, handle);
+    origin(renderer, name, position, volume, pitch, isLocalPlayer, handle);
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     RangedDeferredLevelSoundHook,
     ll::memory::HookPriority::Normal,
-    LevelRendererPlayer,
-    &LevelRendererPlayer::playDeferredSound,
+    reinterpret_cast<std::uintptr_t>(sPlayDeferredSoundTarget),
     void,
+    LevelRendererPlayer& renderer,
     std::string const& name,
     Vec3 const&        position,
     float              volume,
@@ -111,7 +116,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 ) {
     auto const* playback = Playback::sCurrent;
     if (playback && playback->matchesPosition(position)) {
-        if (!playback->matchesClient(*this)) return;
+        if (!playback->matchesClient(renderer)) return;
 
         volume = std::max(playback->mRange / 16.0f, std::numeric_limits<float>::min());
     }
@@ -119,19 +124,50 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     // Deferred native playback stores this volume, so the override outlives the
     // dispatch scope without retaining pointers to this packet or connection.
     SuspendPlayback suspend;
-    origin(name, position, volume, pitch);
+    origin(renderer, name, position, volume, pitch);
 }
+
+using namespace ll::memory_literals;
+
+// TODO: Request MCAPI for LevelRendererPlayer::playSound and playDeferredSound.
+constexpr std::array kHooks{
+    SignatureHook::bind<RangedLevelSoundHook>(
+        "LevelRendererPlayer::playSound",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 28 03 00 00 48 8D AC 24 80 00 00 00 0F 29 BD 90 02 00 00 0F 29 B5 80 02 00 00 48 C7 85 78 02 00 00 FE FF FF FF 0F 28 F3"_sig,
+        sPlaySoundTarget
+    ),
+    SignatureHook::bind<RangedDeferredLevelSoundHook>(
+        "LevelRendererPlayer::playDeferredSound",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 83 EC 68 48 8D 6C 24 60 48 C7 45 00 FE FF FF FF 48 89 CE C7 44 24 20 00 00 80 3F"_sig,
+        sPlayDeferredSoundTarget
+    ),
+};
 
 class ClientRangedSoundHandler final
 : public ll::network::PacketHandlerBase<ClientRangedSoundHandler, RangedSoundPacket> {
 public:
-    void
-    handlePacket(NetworkIdentifier const& source, NetEventCallback& callback, RangedSoundPacket const& packet) const {
+    void handlePacket(
+        NetworkIdentifier const& source,
+        NetEventCallback&        callback,
+        ll::network::PacketSide,
+        RangedSoundPacket const& packet
+    ) const {
         ClientRangedSoundSession::getInstance().receive(source, callback, packet);
     }
 };
 
 } // namespace
+
+ll::Expected<> enableClientRangedSoundNetwork() {
+    if (auto result = installSignatureHooks(kHooks); !result) return result;
+    ClientRangedSoundSession::getInstance().setEnabled(true);
+    return {};
+}
+
+void disableClientRangedSoundNetwork() {
+    ClientRangedSoundSession::getInstance().setEnabled(false);
+    (void)removeSignatureHooks(kHooks);
+}
 
 ClientRangedSoundSession& ClientRangedSoundSession::getInstance() {
     static ClientRangedSoundSession session;
@@ -153,33 +189,15 @@ void ClientRangedSoundSession::beginConnection(
 ) {
     auto const    sub   = client.getClientSubId();
     ILevel const* level = client.getLevel();
-
-    RangedSoundHelloPacket hello;
-    {
-        std::lock_guard lock(mMutex);
-        std::erase_if(mConnections, [&](auto const& entry) {
-            return entry.mCallback == &callback || entry.mClient == &client;
-        });
-
-        if (!mEnabled || static_cast<unsigned>(sub) > 3 || mConnections.size() >= 4
-            || mNextNonce == std::numeric_limits<std::uint64_t>::max())
-            return;
-
-        hello.mNonce       = ++mNextNonce;
-        hello.mSenderSubId = sub;
-        mConnections.push_back({source, &callback, &client, level, sub, hello.mNonce});
+    std::lock_guard lock(mMutex);
+    std::erase_if(mConnections, [&](auto const& entry) {
+        return entry.mCallback == &callback || entry.mClient == &client;
+    });
+    if (!mEnabled || static_cast<unsigned>(sub) > 3 || mConnections.size() >= 4
+        || mNextGeneration == std::numeric_limits<std::uint64_t>::max()) {
+        return;
     }
-
-    try {
-        hello.sendToServer();
-    } catch (...) {
-        std::lock_guard lock(mMutex);
-        std::erase_if(mConnections, [&](auto const& entry) {
-            return entry.mCallback == &callback && entry.mNonce == hello.mNonce;
-        });
-
-        throw;
-    }
+    mConnections.push_back({source, &callback, &client, level, sub, ++mNextGeneration});
 }
 
 void ClientRangedSoundSession::endConnection(NetEventCallback& callback) {
@@ -196,14 +214,15 @@ void ClientRangedSoundSession::receive(
     IClientInstance* client = nullptr;
 
     SubClientId sub = SubClientId::PrimaryClient;
+    std::uint64_t generation = 0;
     {
         std::lock_guard lock(mMutex);
         if (!mEnabled) return;
         for (auto const& entry : mConnections) {
-            if (entry.mCallback == &callback && entry.mServer == source && entry.mNonce == packet.mNonce
-                && packet.mSequence > entry.mSequence) {
+            if (entry.mCallback == &callback && entry.mServer == source && packet.mSequence > entry.mSequence) {
                 client = entry.mClient;
                 sub    = entry.mSubId;
+                generation = entry.mGeneration;
                 break;
             }
         }
@@ -250,7 +269,7 @@ void ClientRangedSoundSession::receive(
         if (!mEnabled) return;
 
         auto found = std::find_if(mConnections.begin(), mConnections.end(), [&](auto const& entry) {
-            return entry.mCallback == &callback && entry.mServer == source && entry.mNonce == packet.mNonce
+            return entry.mCallback == &callback && entry.mServer == source && entry.mGeneration == generation
                 && entry.mClient == client && entry.mSubId == sub && (!entry.mLevel || entry.mLevel == level)
                 && packet.mSequence > entry.mSequence;
         });

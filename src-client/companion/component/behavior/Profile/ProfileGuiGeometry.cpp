@@ -1,9 +1,10 @@
 #include "companion/component/behavior/Profile/ProfileGuiGeometry.h"
 
+#include "companion/interop/GeometryHandle.h"
 #include "companion/interop/PolygonQuad.h"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <mc/client/model/models/SkeletonHeadModel.h>
-#include <mc/deps/core/math/Matrix.h>
 
 #include <algorithm>
 #include <unordered_map>
@@ -12,8 +13,8 @@ namespace companion {
 
 namespace {
 
-Vec3 transformPoint(Matrix const& matrix, Vec3 const& point) {
-    auto const result = matrix._m.get() * glm::vec4(point.x, point.y, point.z, 1.0f);
+Vec3 transformPoint(glm::mat4x4 const& matrix, Vec3 const& point) {
+    auto const result = matrix * glm::vec4(point.x, point.y, point.z, 1.0f);
     return Vec3(result.x, result.y, result.z);
 }
 
@@ -34,8 +35,8 @@ float guiDepth(PolygonQuad const& face) {
 bool prepareProfileGuiGeometry(SkeletonHeadModel& model) {
     auto& root = model.mHead.get();
 
-    std::unordered_map<ModelPart const*, Matrix> transforms;
-    transforms.emplace(&root, Matrix::IDENTITY());
+    std::unordered_map<ModelPart const*, glm::mat4x4> transforms;
+    transforms.emplace(&root, glm::mat4x4(1.0f));
 
     std::vector<PolygonQuad> faces;
     for (auto* part : model.mAllParts.get()) {
@@ -49,13 +50,13 @@ bool prepareProfileGuiGeometry(SkeletonHeadModel& model) {
         }
 
         auto matrix = parent->second;
-        part->translateTo(matrix, 1.0f);
+        if (!translateProfileModelPart(*part, matrix)) return false;
 
         auto const& offset = part->mOffset.get();
         auto const& scale  = part->mScale.get();
 
-        matrix.translate(offset.x, offset.y, offset.z);
-        matrix.scale(scale.x, scale.y, scale.z);
+        matrix = glm::translate(matrix, glm::vec3(offset.x, offset.y, offset.z));
+        matrix = glm::scale(matrix, glm::vec3(scale.x, scale.y, scale.z));
 
         transforms.emplace(part, matrix);
         if (part->mNeverRender || !part->mVisible) {
@@ -118,7 +119,7 @@ bool prepareProfileGuiGeometry(SkeletonHeadModel& model) {
 
     // One cube is used as an owning native polygon list; UVs and vertex winding
     // come from the loader, so mirrored and per-face mappings remain intact.
-    root.addBox(Vec3(0, 0, 0), Vec3(0, 0, 0), false, 0.0f, mce::Color::WHITE());
+    if (!addProfilePolygonCube(root)) return false;
     root.mCubes.get().back().mPolygons.get() = std::move(faces);
     root.mChildren->clear();
 

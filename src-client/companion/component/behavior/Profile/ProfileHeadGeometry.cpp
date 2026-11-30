@@ -32,7 +32,8 @@ std::shared_ptr<ProfileHeadGeometry> compileGeometry(std::string const& data, bo
 
     auto result = std::make_shared<ProfileHeadGeometry>();
 
-    result->mGroup = std::shared_ptr<GeometryGroup>(new GeometryGroup());
+    result->mGroup = createProfileGeometryGroup();
+    if (!result->mGroup) return {};
     result->mGroup->loadModelPackFromStringSync(
         "mycompanion_profile_head",
         document->toStyledString(),
@@ -50,6 +51,7 @@ std::shared_ptr<ProfileHeadGeometry> compileGeometry(std::string const& data, bo
 
     GeometryHandle source(std::move(info));
     result->mModel = createProfileSkeletonModel(source);
+    if (!result->mModel) return {};
 
     std::unordered_map<std::string, ModelPart*> parents{
         {"head", &result->mModel->mHead.get()}
@@ -72,8 +74,8 @@ std::shared_ptr<ProfileHeadGeometry> compileGeometry(std::string const& data, bo
                 continue;
             }
 
-            auto part = std::make_unique<ModelPart>(0, 0, 64, 64);
-            if (!loadProfileModelPart(*part, source, name, parent->second)) {
+            auto part = createProfileModelPart();
+            if (!part || !loadProfileModelPart(*part, source, name, parent->second)) {
                 return {};
             }
             if (!gui && !prepareProfileWorldGeometry(*part)) {
@@ -81,14 +83,18 @@ std::shared_ptr<ProfileHeadGeometry> compileGeometry(std::string const& data, bo
             }
 
             if (auto const& scale = bone["scale"]; scale.isArray()) {
-                part->mScale = Vec3(scale[0].asFloat(1), scale[1].asFloat(1), scale[2].asFloat(1));
+                part->mScale = Vec3(
+                    static_cast<float>(scale[0].asDouble(1)),
+                    static_cast<float>(scale[1].asDouble(1)),
+                    static_cast<float>(scale[2].asDouble(1))
+                );
             }
 
             if (name == "mycompanion_profile_head") {
                 float const limit = std::numeric_limits<float>::max();
 
                 AABB bounds(Vec3(limit, limit, limit), Vec3(-limit, -limit, -limit));
-                part->expandAABB(bounds);
+                expandProfileModelBounds(*part, bounds);
 
                 if (bounds.min.x <= bounds.max.x && bounds.min.y <= bounds.max.y && bounds.min.z <= bounds.max.z) {
                     result->mCenter = Vec3(

@@ -9,11 +9,11 @@ namespace companion {
 class KineticSettingsAdapter final {
 public:
     // Native shared-schema defaults for items without a kinetic definition.
-    [[nodiscard]] static ::KineticDamageSettings create(KineticWeapon const& config);
+    [[nodiscard]] static std::optional<::KineticDamageSettings> create(KineticWeapon const& config);
 
     // config has passed KineticWeapon::parse. Reach, margin and the native damage
     // modifier belong to the underlying weapon and are supplied by its baseline.
-    [[nodiscard]] static ::KineticDamageSettings
+    [[nodiscard]] static std::optional<::KineticDamageSettings>
     create(KineticWeapon const& config, ::KineticDamageSettings const& baseline);
 };
 

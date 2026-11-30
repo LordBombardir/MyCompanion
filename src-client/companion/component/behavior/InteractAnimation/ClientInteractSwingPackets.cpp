@@ -5,24 +5,13 @@ namespace companion {
 
 namespace {
 
-class ClientInteractSwingWelcomeHandler final
-: public ll::network::PacketHandlerBase<ClientInteractSwingWelcomeHandler, InteractSwingWelcomePacket> {
-public:
-    void handlePacket(
-        NetworkIdentifier const&          source,
-        NetEventCallback&                 callback,
-        InteractSwingWelcomePacket const& welcome
-    ) const {
-        ClientInteractSwingSession::getInstance().receive(source, callback, welcome);
-    }
-};
-
 class ClientInteractSwingResultHandler final
 : public ll::network::PacketHandlerBase<ClientInteractSwingResultHandler, InteractSwingResultPacket> {
 public:
     void handlePacket(
-        NetworkIdentifier const&         source,
-        NetEventCallback&                callback,
+        NetworkIdentifier const& source,
+        NetEventCallback&        callback,
+        ll::network::PacketSide,
         InteractSwingResultPacket const& result
     ) const {
         ClientInteractSwingSession::getInstance().receive(source, callback, result);

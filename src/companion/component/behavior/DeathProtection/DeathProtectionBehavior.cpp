@@ -3,13 +3,13 @@
 
 #include "companion/component/behavior/Consumable/ConsumeEffectBehavior.h"
 #include "companion/component/types/DeathProtectionComponent.h"
+#include "companion/interop/NativeInstantBuff.h"
 
 #include <mc/deps/shared_types/legacy/LevelEvent.h>
 #include <mc/world/actor/ActorDamageSource.h>
 #include <mc/world/actor/ActorEvent.h>
 #include <mc/world/actor/Mob.h>
 #include <mc/world/actor/player/Player.h>
-#include <mc/world/attribute/AttributeBuff.h>
 #include <mc/world/attribute/AttributeInstance.h>
 #include <mc/world/attribute/MutableAttributeWithContext.h>
 #include <mc/world/attribute/SharedAttributes.h>
@@ -26,14 +26,6 @@
 namespace companion {
 
 namespace {
-
-class ProtectionBuff final : public AttributeBuff {
-public:
-    explicit ProtectionBuff(float amount) : AttributeBuff(amount, 2, AttributeBuffType::TotemOfUndying) {}
-
-    [[nodiscard]] bool isInstantaneous() const override { return true; }
-    [[nodiscard]] bool isSerializable() const override { return false; }
-};
 
 struct ProtectionChoice {
     ItemStack       mItem;
@@ -83,7 +75,8 @@ DeathProtectionResult DeathProtectionBehavior::tryProtect(Mob& mob, ActorDamageS
 
     // Match the native totem's instantaneous buff and return its actual result
     // to HealthAttributeDelegate; writing health directly would skip its delegate.
-    auto changed = instance->addBuff(ProtectionBuff{1.0f - instance->mCurrentValue}, health.mContext);
+    auto changed =
+        addInstantBuff(*instance, health.mContext, 1.0f - instance->mCurrentValue, AttributeBuffType::TotemOfUndying);
     if (!changed) return {true, std::nullopt};
 
     float const restoredHealth = instance->mCurrentValue;

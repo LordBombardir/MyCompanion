@@ -1,4 +1,5 @@
 #include "companion/component/behavior/Consumable/ConsumablePoseContext.h"
+#include "companion/interop/NativeMolang.h"
 #include "companion/runtime/context/RenderItemContext.h"
 
 #include "companion/component/behavior/Consumable/ConsumableAnimationState.h"
@@ -76,7 +77,7 @@ ConsumablePoseContext::ConsumablePoseContext(RenderParams& params)
         // This resource-defined public input has no MobVariableIndexComponent
         // field. Resolve an existing index; do not create variables in packs
         // which omit the native player controllers.
-        set(MolangVariable::getVariableIndex(HashedString::computeHash("variable.item_use_normalized")),
+        set(findMolangVariableIndex(HashedString::computeHash("variable.item_use_normalized")),
             state->normalizedProgress());
     } catch (...) {
         restore();
@@ -149,7 +150,7 @@ ConsumablePoseContext::equipmentNameOverride(Actor const& actor, HandSlot hand, 
 void ConsumablePoseContext::set(MolangVariableIndex index, float value) {
     if (index == MolangVariableIndex::Unknown || mCount == mSaved.size()) return;
 
-    auto* variable = mVariables->_getMolangVariable(index, MolangVariableMap::MissingVariableHandling::NoError);
+    auto* variable = findMolangVariable(*mVariables, index);
     if (!variable) return;
 
     for (std::size_t i = 0; i < mCount; ++i) {
@@ -190,14 +191,14 @@ void ConsumablePoseContext::restore() {
         // The engine owns the cache allocation and may replace it during pose
         // evaluation. Restore only the allocation captured by this scope.
         if (saved.mPublicValue && publicValue.get() == saved.mPublicTarget) {
-            *publicValue = std::move(*saved.mPublicValue);
+            restoreMolangValue(*publicValue, *saved.mPublicValue);
         }
 
         saved.mPublicValue.reset();
 
         MolangScriptArg& arg = saved.mVariable->mValue;
 
-        arg = std::move(*saved.mValue);
+        restoreMolangValue(arg, *saved.mValue);
         saved.mValue.reset();
     }
 }

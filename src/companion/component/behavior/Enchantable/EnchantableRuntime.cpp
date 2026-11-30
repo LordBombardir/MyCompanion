@@ -12,7 +12,11 @@ std::atomic_bool sEnabled{false};
 
 ll::Expected<> enableEnchantableRuntime() {
     if (sEnabled) return {};
-    if (auto result = applyEnchantabilityReadPatch(); !result) return result;
+    if (auto result = registerEnchantableSelectionHook(); !result) return result;
+    if (auto result = applyEnchantabilityReadPatch(); !result) {
+        unregisterEnchantableSelectionHook();
+        return result;
+    }
 
     sEnabled = true;
     return {};
@@ -21,6 +25,7 @@ ll::Expected<> enableEnchantableRuntime() {
 void disableEnchantableRuntime() {
     sEnabled = false;
     restoreEnchantabilityReadPatch();
+    unregisterEnchantableSelectionHook();
 }
 
 bool isEnchantableRuntimeEnabled() { return sEnabled; }

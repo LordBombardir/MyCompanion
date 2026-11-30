@@ -18,7 +18,6 @@ class ILevel;
 
 namespace companion {
 
-class InteractSwingWelcomePacket;
 class InteractSwingResultPacket;
 class ClientInteractSwingPrediction;
 
@@ -29,17 +28,17 @@ public:
     void setEnabled(bool enabled);
     void beginConnection(NetworkIdentifier const& source, NetEventCallback& callback, IClientInstance& client);
     void endConnection(NetEventCallback& callback);
-    void
-    receive(NetworkIdentifier const& source, NetEventCallback& callback, InteractSwingWelcomePacket const& welcome);
     void receive(NetworkIdentifier const& source, NetEventCallback& callback, InteractSwingResultPacket const& result);
 
-    [[nodiscard]] std::optional<std::uint64_t>                   nonce(IClientInstance const& client);
+    [[nodiscard]] std::optional<std::uint64_t>                   generation(IClientInstance const& client);
     [[nodiscard]] std::shared_ptr<ClientInteractSwingPrediction> prediction(IClientInstance const& client);
-    void               retire(IClientInstance const& client, std::uint64_t nonce);
-    [[nodiscard]] bool acceptResult(
+    [[nodiscard]] std::uint64_t reserveRequestId(IClientInstance const& client, std::uint64_t generation);
+    void                        retire(IClientInstance const& client, std::uint64_t generation);
+    [[nodiscard]] bool          acceptResult(
         IClientInstance const&           client,
         ILevel const&                    level,
         Mob&                             actor,
+        std::uint64_t                    generation,
         InteractSwingResultPacket const& result
     );
 
@@ -54,8 +53,7 @@ private:
         NetEventCallback*                              mCallback;
         IClientInstance*                               mClient;
         SubClientId                                    mSubId;
-        std::uint64_t                                  mNonce;
-        bool                                           mReady = false;
+        std::uint64_t                                  mGeneration;
         ILevel const*                                  mLevel = nullptr;
         std::unordered_map<std::uint64_t, Sequence>    mSequences;
         std::shared_ptr<ClientInteractSwingPrediction> mPrediction;
@@ -63,7 +61,8 @@ private:
 
     std::mutex              mMutex;
     bool                    mEnabled   = false;
-    std::uint64_t           mNextNonce = 0;
+    std::uint64_t           mNextGeneration = 0;
+    std::uint64_t           mNextRequest    = 0;
     std::vector<Connection> mConnections;
 };
 

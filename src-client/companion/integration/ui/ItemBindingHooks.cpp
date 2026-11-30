@@ -1,11 +1,16 @@
+#include "companion/integration/ui/ItemBindingHooks.h"
+
 #include "companion/component/behavior/EnchantmentGlintOverride/GlintBindings.h"
 #include "companion/component/behavior/ItemModel/ItemModelGuiBindings.h"
 #include "companion/component/behavior/LodestoneTracker/LodestoneGuiBindings.h"
 #include "companion/component/behavior/MaxStackSize/StackCountBindings.h"
 #include "companion/component/behavior/Profile/ProfileBindings.h"
 #include "companion/component/behavior/TooltipDisplay/TooltipBindings.h"
+#include "companion/interop/ScreenModelClient.h"
+#include "companion/runtime/SignatureHooks.h"
 #include "companion/runtime/context/ActiveItemStackGuard.h"
 
+#include <array>
 #include <ll/api/memory/Hook.h>
 #include <mc/client/gui/controls/UIPropertyBag.h>
 #include <mc/client/gui/screens/controllers/ContainerScreenController.h>
@@ -28,6 +33,10 @@
 namespace companion {
 namespace {
 
+void* sHudBindCollectionTarget    = nullptr;
+void* sScreenBindSingleTarget     = nullptr;
+void* sScreenBindCollectionTarget = nullptr;
+
 bool needsItem(std::string const& name, uint hash, std::string const& overrideName) {
     // Labels, highlights, search/category state and scrolling never read item
     // components. Do not resolve a creative inventory stack for those bindings.
@@ -46,22 +55,23 @@ bool needsItem(std::string const& name, uint hash, std::string const& overrideNa
 
 } // namespace
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     HudScreenControllerBindCollectionHook,
     ll::memory::HookPriority::Normal,
-    HudScreenController,
-    &HudScreenController::$bind,
+    reinterpret_cast<std::uintptr_t>(sHudBindCollectionTarget),
     bool,
-    std::string const& collectionName,
-    uint               collectionNameHash,
-    int                collectionIndex,
-    std::string const& bindingName,
-    uint               bindingNameHash,
-    std::string const& bindingNameOverride,
-    UIPropertyBag&     bag
+    HudScreenController& screen,
+    std::string const&   collectionName,
+    uint                 collectionNameHash,
+    int                  collectionIndex,
+    std::string const&   bindingName,
+    uint                 bindingNameHash,
+    std::string const&   bindingNameOverride,
+    UIPropertyBag&       bag
 ) {
     if (!needsItem(bindingName, bindingNameHash, bindingNameOverride)) {
         bool const result = origin(
+            screen,
             collectionName,
             collectionNameHash,
             collectionIndex,
@@ -75,15 +85,13 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     ItemStackBase const* stack = nullptr;
 
-    if (mHudScreenManagerController) {
-        stack = &mHudScreenManagerController->getItemStack(collectionName, collectionIndex);
+    if (screen.mHudScreenManagerController) {
+        stack = &screen.mHudScreenManagerController->getItemStack(collectionName, collectionIndex);
     }
 
-    if ((!stack || stack->isNull()) && mMinecraftScreenModel) {
-        if (auto* player = mMinecraftScreenModel->getLocalPlayer()) {
-            if (collectionIndex >= 0 && collectionIndex < 9) {
-                stack = &player->getInventory().getItem(collectionIndex);
-            }
+    if ((!stack || stack->isNull()) && collectionIndex >= 0 && collectionIndex < 9 && screen.mMinecraftScreenModel) {
+        if (auto* player = getScreenLocalPlayer(*screen.mMinecraftScreenModel)) {
+            stack = &player->getInventory().getItem(collectionIndex);
         }
     }
 
@@ -94,6 +102,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     bool const result = origin(
+        screen,
         collectionName,
         collectionNameHash,
         collectionIndex,
@@ -117,22 +126,21 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     return result || changed;
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     MinecraftScreenControllerBindSingleHook,
     ll::memory::HookPriority::Normal,
-    MinecraftScreenController,
-    &MinecraftScreenController::$bind,
+    reinterpret_cast<std::uintptr_t>(sScreenBindSingleTarget),
     bool,
-    std::string const& bindingName,
-    uint               bindingNameHash,
-    std::string const& bindingNameOverride,
-    UIPropertyBag&     bag
+    MinecraftScreenController& screen,
+    std::string const&         bindingName,
+    uint                       bindingNameHash,
+    std::string const&         bindingNameOverride,
+    UIPropertyBag&             bag
 ) {
     if (!needsItem(bindingName, bindingNameHash, bindingNameOverride)) {
-        bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
-        if (_isContainerScreen()) {
-            auto const& container =
-                static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
+        bool const result = origin(screen, bindingName, bindingNameHash, bindingNameOverride, bag);
+        if (screen._isContainerScreen()) {
+            auto const& container = static_cast<ContainerScreenController const&>(screen);
             return TooltipBindings::apply(container, bindingName, bindingNameOverride, bag) || result;
         }
 
@@ -142,10 +150,10 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     LocalPlayer*         localPlayer = nullptr;
     ItemStackBase const* cursorStack = nullptr;
 
-    if (_isContainerScreen()) {
-        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+    if (screen._isContainerScreen()) {
+        auto* containerScreen = static_cast<ContainerScreenController*>(&screen);
         if (containerScreen->mClientInstanceScreenModel) {
-            localPlayer = containerScreen->mClientInstanceScreenModel->getLocalPlayer();
+            localPlayer = getScreenLocalPlayer(*containerScreen->mClientInstanceScreenModel);
             if (localPlayer) {
                 auto const& uiItem =
                     localPlayer->mPlayerUIContainer->getItem(static_cast<int>(PlayerUISlot::CursorSelected));
@@ -166,7 +174,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         guard.emplace(cursorStack);
     }
 
-    bool const result = origin(bindingName, bindingNameHash, bindingNameOverride, bag);
+    bool const result = origin(screen, bindingName, bindingNameHash, bindingNameOverride, bag);
 
     bool const changed = [&] {
         GlintBindings::applyCursor(cursorStack, bindingName, bindingNameHash, bindingNameOverride, bag);
@@ -192,9 +200,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         }
 
         bool tooltipChanged = false;
-        if (_isContainerScreen()) {
-            auto const& container =
-                static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
+        if (screen._isContainerScreen()) {
+            auto const& container = static_cast<ContainerScreenController const&>(screen);
             tooltipChanged = TooltipBindings::apply(container, bindingName, bindingNameOverride, bag);
         }
 
@@ -204,22 +211,23 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     return result || changed;
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     MinecraftScreenControllerBindCollectionHook,
     ll::memory::HookPriority::Normal,
-    MinecraftScreenController,
-    &MinecraftScreenController::$bind,
+    reinterpret_cast<std::uintptr_t>(sScreenBindCollectionTarget),
     bool,
-    std::string const& collectionName,
-    uint               collectionNameHash,
-    int                collectionIndex,
-    std::string const& bindingName,
-    uint               bindingNameHash,
-    std::string const& bindingNameOverride,
-    UIPropertyBag&     bag
+    MinecraftScreenController& screen,
+    std::string const&         collectionName,
+    uint                       collectionNameHash,
+    int                        collectionIndex,
+    std::string const&         bindingName,
+    uint                       bindingNameHash,
+    std::string const&         bindingNameOverride,
+    UIPropertyBag&             bag
 ) {
     if (!needsItem(bindingName, bindingNameHash, bindingNameOverride)) {
         bool const result = origin(
+            screen,
             collectionName,
             collectionNameHash,
             collectionIndex,
@@ -228,9 +236,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
             bindingNameOverride,
             bag
         );
-        if (_isContainerScreen()) {
-            auto const& container =
-                static_cast<ContainerScreenController const&>(static_cast<MinecraftScreenController const&>(*this));
+        if (screen._isContainerScreen()) {
+            auto const& container = static_cast<ContainerScreenController const&>(screen);
             return TooltipBindings::apply(container, bindingName, bindingNameOverride, bag) || result;
         }
 
@@ -240,8 +247,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     std::optional<ActiveItemStackGuard> guard;
     ItemStackBase const*                visualItem = nullptr;
 
-    if (_isContainerScreen()) {
-        auto* containerScreen = static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+    if (screen._isContainerScreen()) {
+        auto*       containerScreen = static_cast<ContainerScreenController*>(&screen);
         auto const& item      = containerScreen->_getVisualItemStack(collectionName, collectionIndex);
 
         visualItem = &item;
@@ -251,6 +258,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     }
 
     bool const result = origin(
+        screen,
         collectionName,
         collectionNameHash,
         collectionIndex,
@@ -261,9 +269,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     );
 
     bool const changed = [&] {
-        if (_isContainerScreen()) {
-            auto* containerScreen =
-                static_cast<ContainerScreenController*>(static_cast<MinecraftScreenController*>(this));
+        if (visualItem) {
+            auto* containerScreen = static_cast<ContainerScreenController*>(&screen);
 
             // origin only binds properties; the scoped source stack stays valid.
             auto const& item = *visualItem;
@@ -282,5 +289,34 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     return result || changed;
 }
+
+namespace {
+using namespace ll::memory_literals;
+
+// TODO: Request MCAPI for the HUD and Minecraft screen binding methods.
+constexpr std::array kHooks{
+    SignatureHook::bind<HudScreenControllerBindCollectionHook>(
+        "HudScreenController::bind (collection)",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 98 04 00 00 48 8D AC 24 80 00 00 00 48 C7 85 10 04 00 00 FE FF FF FF 44 89 CB"_sig,
+        sHudBindCollectionTarget
+    ),
+    SignatureHook::bind<MinecraftScreenControllerBindSingleHook>(
+        "MinecraftScreenController::bind (single)",
+        "55 41 57 41 56 56 57 53 48 81 EC 58 04 00 00 48 8D AC 24 80 00 00 00 48 C7 85 D0 03 00 00 FE FF FF FF 4C 89 CF"_sig,
+        sScreenBindSingleTarget
+    ),
+    // This override tail-calls the base formatter. Detour the override so the
+    // receiver always has the MinecraftScreenController layout.
+    SignatureHook::bind<MinecraftScreenControllerBindCollectionHook>(
+        "MinecraftScreenController::bind (collection)",
+        "E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC 55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC A8 07 00 00"_sig,
+        sScreenBindCollectionTarget
+    ),
+};
+} // namespace
+
+ll::Expected<> registerItemBindingHooks() { return installSignatureHooks(kHooks); }
+
+void unregisterItemBindingHooks() { (void)removeSignatureHooks(kHooks); }
 
 } // namespace companion

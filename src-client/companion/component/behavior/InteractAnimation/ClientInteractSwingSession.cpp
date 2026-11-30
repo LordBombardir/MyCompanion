@@ -24,7 +24,6 @@ void ClientInteractSwingSession::setEnabled(bool enabled) {
 
     mEnabled = enabled;
     mConnections.clear();
-    // Never reuse a nonce across reconnects or a runtime disable/enable cycle.
 }
 
 void ClientInteractSwingSession::beginConnection(
@@ -32,48 +31,29 @@ void ClientInteractSwingSession::beginConnection(
     NetEventCallback&        callback,
     IClientInstance&         client
 ) {
-    InteractSwingHelloPacket hello;
-
     auto const    subId = client.getClientSubId();
     ILevel const* level = client.getLevel();
-    {
-        std::lock_guard lock(mMutex);
-        std::erase_if(mConnections, [&](auto const& entry) {
-            return entry.mCallback == &callback || entry.mClient == &client;
-        });
+    std::lock_guard lock(mMutex);
+    std::erase_if(mConnections, [&](auto const& entry) {
+        return entry.mCallback == &callback || entry.mClient == &client;
+    });
 
-        if (!mEnabled || static_cast<unsigned>(subId) > 3 || mConnections.size() >= 4
-            || mNextNonce == std::numeric_limits<std::uint64_t>::max()) {
-            return;
-        }
-
-        hello.mSenderSubId = subId;
-        hello.mNonce       = ++mNextNonce;
-        mConnections.push_back(
-            {source,
-             &callback,
-             &client,
-             subId,
-             hello.mNonce,
-             false,
-             level,
-             {},
-             std::make_shared<ClientInteractSwingPrediction>(client, level, hello.mNonce)}
-        );
+    if (!mEnabled || static_cast<unsigned>(subId) > 3 || mConnections.size() >= 4
+        || mNextGeneration == std::numeric_limits<std::uint64_t>::max()) {
+        return;
     }
 
-    // Sending can synchronously re-enter the handler for a local server.
-    // Publish the pending connection first and never hold its mutex while sending.
-    try {
-        hello.sendToServer();
-    } catch (...) {
-        std::lock_guard lock(mMutex);
-        std::erase_if(mConnections, [&](auto const& entry) {
-            return entry.mCallback == &callback && entry.mNonce == hello.mNonce;
-        });
-
-        throw;
-    }
+    auto const generation = ++mNextGeneration;
+    mConnections.push_back(
+        {source,
+         &callback,
+         &client,
+         subId,
+         generation,
+         level,
+         {},
+         std::make_shared<ClientInteractSwingPrediction>(client, level, generation)}
+    );
 }
 
 void ClientInteractSwingSession::endConnection(NetEventCallback& callback) {
@@ -81,35 +61,14 @@ void ClientInteractSwingSession::endConnection(NetEventCallback& callback) {
     std::erase_if(mConnections, [&](auto const& entry) { return entry.mCallback == &callback; });
 }
 
-void ClientInteractSwingSession::receive(
-    NetworkIdentifier const&          source,
-    NetEventCallback&                 callback,
-    InteractSwingWelcomePacket const& welcome
-) {
-    if (welcome.mVersion != kInteractSwingProtocolVersion || welcome.mNonce == 0
-        || welcome.mSenderSubId != SubClientId::Server) {
-        return;
-    }
-
-    std::lock_guard lock(mMutex);
-    if (!mEnabled) {
-        return;
-    }
-
-    auto const found = std::find_if(mConnections.begin(), mConnections.end(), [&](auto const& entry) {
-        return entry.mCallback == &callback && entry.mServer == source && entry.mNonce == welcome.mNonce;
-    });
-    if (found != mConnections.end()) found->mReady = true;
-}
-
-std::optional<std::uint64_t> ClientInteractSwingSession::nonce(IClientInstance const& client) {
+std::optional<std::uint64_t> ClientInteractSwingSession::generation(IClientInstance const& client) {
     std::lock_guard lock(mMutex);
     if (!mEnabled) return std::nullopt;
 
     auto const found = std::find_if(mConnections.begin(), mConnections.end(), [&](auto const& entry) {
-        return entry.mClient == &client && entry.mReady;
+        return entry.mClient == &client;
     });
-    return found == mConnections.end() ? std::nullopt : std::optional{found->mNonce};
+    return found == mConnections.end() ? std::nullopt : std::optional{found->mGeneration};
 }
 
 std::shared_ptr<ClientInteractSwingPrediction> ClientInteractSwingSession::prediction(IClientInstance const& client) {
@@ -117,14 +76,28 @@ std::shared_ptr<ClientInteractSwingPrediction> ClientInteractSwingSession::predi
     if (!mEnabled) return {};
 
     auto const found = std::find_if(mConnections.begin(), mConnections.end(), [&](auto const& entry) {
-        return entry.mClient == &client && entry.mReady;
+        return entry.mClient == &client;
     });
     return found == mConnections.end() ? nullptr : found->mPrediction;
 }
 
-void ClientInteractSwingSession::retire(IClientInstance const& client, std::uint64_t nonce) {
+std::uint64_t ClientInteractSwingSession::reserveRequestId(IClientInstance const& client, std::uint64_t generation) {
     std::lock_guard lock(mMutex);
-    std::erase_if(mConnections, [&](auto const& entry) { return entry.mClient == &client && entry.mNonce == nonce; });
+    if (!mEnabled || mNextRequest == std::numeric_limits<std::uint64_t>::max()) return 0;
+
+    // StartGame can rebind the client without a new server-side player. Keep
+    // request IDs increasing across local connection generations as well.
+    bool const current = std::any_of(mConnections.begin(), mConnections.end(), [&](auto const& entry) {
+        return entry.mClient == &client && entry.mGeneration == generation;
+    });
+    return current ? ++mNextRequest : 0;
+}
+
+void ClientInteractSwingSession::retire(IClientInstance const& client, std::uint64_t generation) {
+    std::lock_guard lock(mMutex);
+    std::erase_if(mConnections, [&](auto const& entry) {
+        return entry.mClient == &client && entry.mGeneration == generation;
+    });
 }
 
 void ClientInteractSwingSession::receive(
@@ -134,26 +107,32 @@ void ClientInteractSwingSession::receive(
 ) {
     if (!result.isValid() || result.mSenderSubId != SubClientId::Server) return;
     IClientInstance* client = nullptr;
+    SubClientId                                    subId      = SubClientId::PrimaryClient;
+    std::uint64_t                                  generation = 0;
+    std::shared_ptr<ClientInteractSwingPrediction> pending;
     {
         std::lock_guard lock(mMutex);
         if (!mEnabled) return;
 
         auto const found = std::find_if(mConnections.begin(), mConnections.end(), [&](auto const& entry) {
-            return entry.mCallback == &callback && entry.mServer == source && entry.mNonce == result.mNonce
-                && entry.mReady;
+            return entry.mCallback == &callback && entry.mServer == source;
         });
 
         if (found == mConnections.end()) return;
         client = found->mClient;
+        subId      = found->mSubId;
+        generation = found->mGeneration;
+        if (result.mRequestId != 0) pending = found->mPrediction;
     }
+
+    if (!client || client->getClientSubId() != subId) return;
 
     // Game calls can re-enter networking. Revalidate the session/world when
     // claiming the actor sequence, and never hold a session lock during swing.
     if (result.mRequestId != 0) {
-        auto pending = prediction(*client);
         if (pending) pending->receive(result);
     } else {
-        ClientInteractSwingBehavior::receive(*client, result);
+        ClientInteractSwingBehavior::receive(*client, generation, result);
     }
 }
 
@@ -161,13 +140,14 @@ bool ClientInteractSwingSession::acceptResult(
     IClientInstance const&           client,
     ILevel const&                    level,
     Mob&                             actor,
+    std::uint64_t                    generation,
     InteractSwingResultPacket const& result
 ) {
     std::lock_guard lock(mMutex);
     if (!mEnabled) return false;
 
     auto const found = std::find_if(mConnections.begin(), mConnections.end(), [&](auto const& entry) {
-        return entry.mClient == &client && entry.mNonce == result.mNonce && entry.mReady;
+        return entry.mClient == &client && entry.mGeneration == generation;
     });
     if (found == mConnections.end() || (found->mLevel && found->mLevel != &level)) return false;
 

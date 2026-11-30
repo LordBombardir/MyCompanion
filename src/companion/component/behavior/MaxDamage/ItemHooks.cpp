@@ -1,10 +1,15 @@
+#include "companion/component/behavior/MaxDamage/MaxDamageHooks.h"
 #include "companion/component/types/MaxDamageComponent.h"
+#include "companion/runtime/SignatureHooks.h"
 #include "companion/runtime/context/ActiveItemStackGuard.h"
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <limits>
 #include <ll/api/memory/Hook.h>
 #include <mc/deps/nbt/ByteTag.h>
 #include <mc/deps/nbt/IntTag.h>
+#include <mc/deps/nbt/ShortTag.h>
 #include <mc/world/actor/Actor.h>
 #include <mc/world/item/Item.h>
 #include <mc/world/item/ItemStackBase.h>
@@ -14,6 +19,8 @@ namespace companion {
 namespace {
 
 constexpr short kMaxDamageValue = std::numeric_limits<short>::max();
+void*            sReadShortTarget = nullptr;
+std::atomic_bool sReadShortEnabled{false};
 
 // Native wear writes a short and breaks the item when that value is greater
 // than the maximum. Preserve that path (including Unbreaking and break events)
@@ -43,9 +50,11 @@ public:
         return maximum;
     }
 
-    static bool useSafeStartingDamage(Item const& item, CompoundTag const* data) {
-        auto* scope = currentFor(item);
-        if (!scope || !scope->mRebaseDamage || scope->mStack.mUserData.get() != data) return false;
+    static bool useSafeStartingDamage(CompoundTag const& data) {
+        auto* scope = mCurrent;
+        if (!scope || gActiveItemStack != &scope->mStack || !scope->mRebaseDamage
+            || scope->mStack.mUserData.get() != &data)
+            return false;
 
         // Only the first native read of the starting damage needs a smaller value.
         // No tag is changed if the native operation skips the wear.
@@ -82,16 +91,45 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     return origin(wear.limitDelta(deltaDamage), owner);
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    ItemGetStartingWearDamageHook,
+LL_STATIC_HOOK(
+    ReadStartingWearDamageHook,
     ll::memory::HookPriority::Normal,
-    Item,
-    &Item::getDamageValue,
-    short,
-    CompoundTag const* data
+    reinterpret_cast<std::uintptr_t>(sReadShortTarget),
+    ShortTag const*,
+    CompoundTag const&      data,
+    std::string_view const& key
 ) {
-    if (WearOverflowScope::useSafeStartingDamage(*this, data)) return kMaxDamageValue - 1;
-    return origin(data);
+    auto const* tag = origin(data, key);
+    if (sReadShortEnabled && tag && key == "Damage" && tag->data == kMaxDamageValue
+        && WearOverflowScope::useSafeStartingDamage(data)) {
+        static ShortTag const kSafeDamage{kMaxDamageValue - 1};
+        return &kSafeDamage;
+    }
+    return tag;
+}
+
+namespace {
+using namespace ll::memory_literals;
+
+// TODO: Request a stack-aware starting-damage API. BDS inlines Item::getDamageValue
+// in hurtAndBreak; the native short-tag lookup retains the compound and exact key.
+constexpr std::array kHooks{SignatureHook::bind<ReadStartingWearDamageHook>(
+    "short-tag lookup in ItemStackBase::hurtAndBreak",
+    "41 57 41 56 41 55 41 54 56 57 53 48 83 EC 20 48 89 D6 4C 8B 71 08 4D 8B 7E 08 41 80 7F 19 00 4C 89 F3 74 ?? 80 7B 19 00 74 ?? 31 C0 E9 ?? ?? ?? ?? 48 8B 3E 4C 8B 66 08 4C 89 F3 EB ?? 0F 1F 00 49 8B 57 20 4D 8B 6F 30 4D 39 E5 4D 89 E0 4D 0F 42 C5 48 89 F9 E8 ?? ?? ?? ?? 31 C9 4D 39 EC 0F 97 C1 31 D2 85 C0 0F 9F C2 0F 45 CA 84 C9 49 0F 44 DF 0F B6 C1 C1 E0 04 4D 8B 3C 07 41 80 7F 19 00 75 ?? 49 83 7F 38 10 73 ?? 49 8D 57 20 EB ?? 48 8B 7B 30 48 83 7B 38 10 72 ?? 48 8B 53 20 EB ?? 48 8D 53 20 48 8B 0E 48 8B 76 08 48 39 F7 49 89 F0 4C 0F 42 C7 E8 ?? ?? ?? ?? 31 C9 48 39 FE 0F 92 C1 31 D2 85 C0 0F 98 C2 0F 45 CA 31 C0 4C 39 F3 74 ?? 84 C9 75 ?? 48 8D 4B 40 31 C0 80 7B 68 03"_sig,
+    sReadShortTarget
+)};
+} // namespace
+
+ll::Expected<> registerMaxDamageHooks() {
+    if (sReadShortEnabled) return {};
+    if (auto result = installSignatureHooks(kHooks); !result) return result;
+    sReadShortEnabled = true;
+    return {};
+}
+
+void unregisterMaxDamageHooks() {
+    sReadShortEnabled = false;
+    (void)removeSignatureHooks(kHooks);
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(ItemGetMaxDamageHook, ll::memory::HookPriority::Normal, Item, &Item::$getMaxDamage, short) {

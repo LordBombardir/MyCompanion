@@ -57,7 +57,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     if (!alive || &*alive != &player || alive->mRemoved) return result;
     if (before && !KineticWeaponBehavior::afterNativeUse(*before, result, player, handSlot)) {
-        ConsumableBehavior::afterNativeUse(*before, result, player);
+        ConsumableBehavior::afterNativeUse(*before, result, player, handSlot);
     }
 
     return result;
@@ -91,7 +91,7 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     if (!alive || &*alive != &player || alive->mRemoved) return result;
     if (before && !KineticWeaponBehavior::afterNativeUse(*before, result, player, handSlot)) {
-        ConsumableBehavior::afterNativeUse(*before, result, player);
+        ConsumableBehavior::afterNativeUse(*before, result, player, handSlot);
     }
 
     return result;

@@ -1,5 +1,7 @@
 #include "companion/component/behavior/TooltipDisplay/TooltipDisplayContext.h"
+#include "companion/component/behavior/TooltipDisplay/TooltipRuntime.h"
 
+#include <array>
 #include <ll/api/memory/Hook.h>
 #include <mc/deps/nbt/CompoundTag.h>
 #include <mc/safety/RedactableString.h>
@@ -15,6 +17,10 @@
 namespace companion {
 
 namespace {
+
+void* sTrimTarget            = nullptr;
+void* sFireworkTooltipTarget = nullptr;
+void* sBucketTooltipTarget   = nullptr;
 
 thread_local ItemStackBase const* sBaseTooltipStack = nullptr;
 
@@ -65,10 +71,10 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     return origin();
 }
 
-LL_AUTO_STATIC_HOOK(
+LL_STATIC_HOOK(
     TooltipTrimHook,
     ll::memory::HookPriority::Normal,
-    &ArmorTrim::appendUpgradeHoverText,
+    reinterpret_cast<std::uintptr_t>(sTrimTarget),
     void,
     ItemStackBase const&               stack,
     Level&                             level,
@@ -79,10 +85,10 @@ LL_AUTO_STATIC_HOOK(
     }
 }
 
-LL_AUTO_STATIC_HOOK(
+LL_STATIC_HOOK(
     TooltipFireworkExplosionHook,
     ll::memory::HookPriority::Normal,
-    &FireworkChargeItem::getFormattedHoverText,
+    reinterpret_cast<std::uintptr_t>(sFireworkTooltipTarget),
     void,
     CompoundTag const&                 explosion,
     Bedrock::Safety::RedactableString& text,
@@ -93,23 +99,47 @@ LL_AUTO_STATIC_HOOK(
     }
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     TooltipSulfurCubeHook,
     ll::memory::HookPriority::Normal,
-    BucketItem,
-    &BucketItem::$appendFormattedHovertext,
+    reinterpret_cast<std::uintptr_t>(sBucketTooltipTarget),
     void,
+    BucketItem const&                  item,
     ItemStackBase const&               stack,
     Level&                             level,
     Bedrock::Safety::RedactableString& text,
     bool                               showCategory
 ) {
-    if (TooltipDisplayContext::hides(stack, TooltipSection::SulfurCube) && mFillType == BucketFillType::SulfurCube) {
-        Item::$appendFormattedHovertext(stack, level, text, showCategory);
+    if (TooltipDisplayContext::hides(stack, TooltipSection::SulfurCube)
+        && item.mFillType == BucketFillType::SulfurCube) {
+        item.Item::$appendFormattedHovertext(stack, level, text, showCategory);
         return;
     }
 
-    origin(stack, level, text, showCategory);
+    origin(item, stack, level, text, showCategory);
+}
+
+std::span<SignatureHook const> sharedTooltipHooks() {
+    using namespace ll::memory_literals;
+    // TODO: Request MCAPI for the armor trim, firework charge and bucket tooltip formatters.
+    static constexpr std::array kHooks{
+        SignatureHook::bind<TooltipTrimHook>(
+            "ArmorTrim::appendUpgradeHoverText",
+            "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC E8 02 00 00 48 8D AC 24 80 00 00 00 48 C7 85 60 02 00 00 FE FF FF FF 4D 89 C4"_sig,
+            sTrimTarget
+        ),
+        SignatureHook::bind<TooltipFireworkExplosionHook>(
+            "FireworkChargeItem::getFormattedHoverText",
+            "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 28 02 00 00 48 8D AC 24 80 00 00 00 48 C7 85 A0 01 00 00 FE FF FF FF 4D 89 C5"_sig,
+            sFireworkTooltipTarget
+        ),
+        SignatureHook::bind<TooltipSulfurCubeHook>(
+            "BucketItem::appendFormattedHovertext",
+            "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 90 00 00 00 FE FF FF FF 4C 89 CE 48 89 D7"_sig,
+            sBucketTooltipTarget
+        ),
+    };
+    return kHooks;
 }
 
 } // namespace companion

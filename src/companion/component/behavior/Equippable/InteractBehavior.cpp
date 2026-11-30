@@ -1,9 +1,9 @@
 #include "companion/component/behavior/Equippable/EquipmentAccess.h"
 #include "companion/component/behavior/Equippable/EquippableBehavior.h"
 
+#include <mc/deps/core/string/HashedString.h>
 #include <mc/world/actor/player/Player.h>
 #include <mc/world/gamemode/InteractionResult.h>
-#include <mc/world/item/VanillaItemNames.h>
 #include <mc/world/item/enchanting/Enchant.h>
 #include <mc/world/item/enchanting/EnchantUtils.h>
 #include <mc/world/level/GameType.h>
@@ -11,15 +11,20 @@
 
 namespace companion {
 
-std::optional<InteractionResult> EquippableBehavior::tryInteract(Player& player, Actor& actor) {
+std::optional<InteractionResult> EquippableBehavior::tryInteract(Player& player, Actor& actor, HandSlot hand) {
     if (actor.isPlayer() || !actor.isAlive()) {
         return std::nullopt;
     }
 
-    ItemStack const& inHand = player.getSelectedItem();
+    ItemStack const& inHand      = player.getItemInHandSlot(hand);
+    auto const       setHandItem = [&](ItemStack const& stack) {
+        if (hand == HandSlot::Offhand) player.setOffhandSlot(stack);
+        else player.setSelectedItem(stack);
+    };
 
     // can_be_sheared: If player holds shears and target is wearing a shearable item
-    if (!inHand.isNull() && inHand.mItem && inHand.isInstance(VanillaItemNames::Shears(), false)) {
+    static HashedString const kShears{"minecraft:shears"};
+    if (!inHand.isNull() && inHand.mItem && inHand.isInstance(kShears, false)) {
         for (int i = 0; i < 5; ++i) {
             auto const armorSlot = static_cast<SharedTypes::Legacy::ArmorSlot>(i);
 
@@ -32,7 +37,7 @@ std::optional<InteractionResult> EquippableBehavior::tryInteract(Player& player,
                             if (player.getPlayerGameType() != GameType::Creative) {
                                 ItemStack shearsCopy = inHand;
                                 shearsCopy.hurtAndBreak(1, &player);
-                                player.setSelectedItem(shearsCopy);
+                                setHandItem(shearsCopy);
                             }
 
                             EquippableBehavior::playSoundEvent(player, eq->shearingSound, actor.getPosition());
@@ -82,7 +87,7 @@ std::optional<InteractionResult> EquippableBehavior::tryInteract(Player& player,
                             ItemStack handCopy = inHand;
                             handCopy.remove(1);
 
-                            player.setSelectedItem(handCopy);
+                            setHandItem(handCopy);
                         }
 
                         EquippableBehavior::playSoundEvent(player, eq->equipSound, actor.getPosition());

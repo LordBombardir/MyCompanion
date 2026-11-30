@@ -47,13 +47,14 @@ LL_STATIC_HOOK(
         if (auto config = KineticWeaponStartContext::configuration(entity, settings)) {
             auto const owner   = entity.getWeakRef();
             auto const adapted = KineticSettingsAdapter::create(*config, settings);
+            if (!adapted) return origin(entity, settings);
 
             std::optional<KineticSoundAttempt> sound;
             if (auto* actor = Actor::tryGetFromEntity(entity, false)) {
                 sound.emplace(*actor, config->mSound);
             }
 
-            origin(entity, adapted);
+            origin(entity, *adapted);
             OwnedKineticCharges::remember(owner);
 
             if (!sEnabled) (void)OwnedKineticCharges::clear();
@@ -113,6 +114,7 @@ bool startKineticWeaponFallback(EntityContext& entity, KineticWeapon const& conf
 
     auto const owner    = entity.getWeakRef();
     auto const settings = KineticSettingsAdapter::create(config);
+    if (!settings) return false;
 
     std::optional<KineticSoundAttempt> sound;
     if (auto* actor = Actor::tryGetFromEntity(entity, false)) {
@@ -120,7 +122,7 @@ bool startKineticWeaponFallback(EntityContext& entity, KineticWeapon const& conf
     }
 
     OwnedKineticCharges::forget(entity);
-    StartDealingKineticDamageHook::origin(entity, settings);
+    StartDealingKineticDamageHook::origin(entity, *settings);
     OwnedKineticCharges::remember(owner);
 
     if (!sEnabled) (void)OwnedKineticCharges::clear();
@@ -144,14 +146,11 @@ ll::Expected<> enableKineticWeaponRuntime() {
 
     using namespace ll::memory_literals;
 
-    // Client 26.51.1: start 0x326D580, flag update 0x326D6A0, contact 0x326DA60.
-    // BDS 26.51.1: start 0x2F4E2D0, contact 0x2F4E4E0. The server has no
-    // client flag updater; start/contact retain the same instructions and ABI.
-    // All signatures include whole native instructions.
+    // The server has no client flag updater; start/contact share the entry ABI.
     // clang-format off
     sStartTarget = "56 57 53 48 83 EC 40 48 89 D6 48 8B 41 08 8B 59 10 48 89 C1 BA FE 6D 00 6B E8 ?? ?? ?? ?? 48 89 C7"_sig.resolve();
 #ifdef LL_PLAT_C
-    sUpdateTarget = "55 56 57 53 48 83 EC 48 48 8D 6C 24 40 48 C7 45 00 FE FF FF FF 48 89 CF 48 8B 89 D8 01 00 00"_sig.resolve();
+    sUpdateTarget = "55 56 57 53 48 83 EC 48 48 8D 6C 24 40 48 C7 45 00 FE FF FF FF 48 89 CF 48 8B 89 00 02 00 00 48 85 C9 74 ?? 48 8B 01 48 8B 80 E8 09 00 00"_sig.resolve();
 #endif
     sContactTarget = "41 56 56 57 55 53 48 83 EC 50 4C 89 C3 48 89 D7 48 89 CE 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 48 49 8B 40 58"_sig.resolve();
     // clang-format on

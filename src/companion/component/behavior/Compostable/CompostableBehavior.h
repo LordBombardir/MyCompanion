@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <ll/api/Expected.h>
 #include <optional>
 
 class Block;
@@ -9,6 +10,9 @@ class BlockSource;
 class ItemStack;
 
 namespace companion {
+
+ll::Expected<> registerCompostableHooks();
+void           unregisterCompostableHooks();
 
 class CompostableBehavior final {
 public:

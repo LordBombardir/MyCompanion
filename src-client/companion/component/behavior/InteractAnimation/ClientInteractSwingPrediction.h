@@ -15,7 +15,7 @@ namespace companion {
 // pending iterator/reference is retained across a native call or packet send.
 class ClientInteractSwingPrediction final {
 public:
-    ClientInteractSwingPrediction(IClientInstance& client, ILevel const* level, std::uint64_t nonce);
+    ClientInteractSwingPrediction(IClientInstance& client, ILevel const* level, std::uint64_t generation);
 
     [[nodiscard]] std::uint64_t begin(LocalPlayer& player, ActorSwingSource source, HandSlot hand);
     [[nodiscard]] bool          recordStart(LocalPlayer& player, std::uint64_t requestId);
@@ -46,10 +46,10 @@ private:
 
     IClientInstance&                 mClient;
     ILevel const*                    mLevel;
-    std::uint64_t                    mNonce;
+    std::uint64_t                    mGeneration;
     std::optional<WeakEntityRef>     mOwner;
     std::uint64_t                    mActorId          = 0;
-    std::uint64_t                    mNextRequest      = 0;
+    std::uint64_t                    mLastRequest      = 0;
     std::uint64_t                    mAcceptedSequence = 0;
     std::optional<Checkpoint>        mBaseline;
     std::uint64_t                    mBaselineAnchor = 0;

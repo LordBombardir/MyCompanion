@@ -1,4 +1,6 @@
 #include "companion/component/behavior/KineticWeapon/KineticPoseContext.h"
+#include "companion/interop/ActorFrameAlpha.h"
+#include "companion/interop/NativeMolang.h"
 
 #include "companion/component/behavior/KineticWeapon/KineticAnimationState.h"
 #include "companion/component/behavior/KineticWeapon/KineticWeaponRuntime.h"
@@ -57,7 +59,7 @@ KineticPoseContext::KineticPoseContext(RenderParams& params)
         // Client flag replication owns this ECS timer for remote players too.
         // Do not infer elapsed time by subtracting INT_MAX use durations in float.
         auto const* context = params.mBaseActorRenderContext;
-        float const alpha   = context ? context->getFrameAlpha(*mActor) : 0.0f;
+        float const alpha   = context ? actorFrameAlpha(*context, *mActor) : 0.0f;
 
         auto const motion = KineticAnimationState::motion(*mActor, params.mItemStackBasePtr, alpha);
         if (!motion) return;
@@ -85,12 +87,9 @@ KineticPoseContext::KineticPoseContext(RenderParams& params)
 
         std::size_t prepared = 0;
         for (std::size_t i = 0; i < kVariables.size(); ++i) {
-            auto const index = MolangVariable::getVariableIndex(HashedString::computeHash(kVariables[i]));
+            auto const index = findMolangVariableIndex(HashedString::computeHash(kVariables[i]));
 
-            auto* variable =
-                index == MolangVariableIndex::Unknown
-                    ? nullptr
-                    : mVariables->_getMolangVariable(index, MolangVariableMap::MissingVariableHandling::NoError);
+            auto* variable = index == MolangVariableIndex::Unknown ? nullptr : findMolangVariable(*mVariables, index);
             if (!variable) {
                 if (i < 2) {
                     return;
@@ -138,11 +137,11 @@ void KineticPoseContext::restore() {
 
         std::unique_ptr<MolangScriptArg> const& publicValue = saved.mVariable->mPublicValue;
         if (saved.mPublicValue && publicValue.get() == saved.mPublicTarget) {
-            *publicValue = std::move(*saved.mPublicValue);
+            restoreMolangValue(*publicValue, *saved.mPublicValue);
         }
 
         saved.mPublicValue.reset();
-        saved.mVariable->mValue = std::move(*saved.mValue);
+        restoreMolangValue(saved.mVariable->mValue.get(), *saved.mValue);
         saved.mValue.reset();
     }
 }

@@ -1,4 +1,5 @@
 #include "companion/component/behavior/KineticWeapon/KineticBonePoseContext.h"
+#include "companion/interop/ActorFrameAlpha.h"
 
 #include "companion/component/behavior/KineticWeapon/KineticAnimationState.h"
 
@@ -32,7 +33,7 @@ KineticBonePoseContext::KineticBonePoseContext(ActorSkeletalAnimationPlayer cons
         if (name.getString() != "animation.humanoid.melee_spear_use") return;
 
         auto const* context = params.mBaseActorRenderContext;
-        float const alpha   = context ? context->getFrameAlpha(*params.mActor) : 0.0f;
+        float const alpha   = context ? actorFrameAlpha(*context, *params.mActor) : 0.0f;
 
         auto const motion = KineticAnimationState::motion(*params.mActor, params.mItemStackBasePtr, alpha);
         if (motion) mForward = motion->mForwardOffset;

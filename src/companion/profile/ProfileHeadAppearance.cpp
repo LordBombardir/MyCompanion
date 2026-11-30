@@ -29,8 +29,8 @@ bool remapMesh(Json::Value& mesh, ProfileHeadLayerData const& layer, uint32_t wi
             return false;
         }
 
-        float const x = uv[0].asFloat(0) * (normalized ? layer.mImage.mWidth : 1.0f);
-        float const y = textureHeight - uv[1].asFloat(0) * (normalized ? textureHeight : 1.0f);
+        float const x = static_cast<float>(uv[0].asDouble(0.0)) * (normalized ? layer.mImage.mWidth : 1.0f);
+        float const y = textureHeight - static_cast<float>(uv[1].asDouble(0.0)) * (normalized ? textureHeight : 1.0f);
         if (!std::isfinite(x) || !std::isfinite(y) || x < -.01f || x > layer.mImage.mWidth + .01f || y < -.01f
             || y > layer.mImage.mHeight + .01f) {
             return false;
@@ -52,7 +52,7 @@ bool remapCubes(Json::Value& cubes, uint32_t top) {
                 return false;
             }
 
-            uv[1] = uv[1].asFloat(0) + top;
+            uv[1] = static_cast<float>(uv[1].asDouble(0.0)) + top;
         } else if (uv.isObject()) {
             for (auto const& face : uv.getMemberNames()) {
                 auto& origin = uv[face]["uv"];
@@ -60,7 +60,7 @@ bool remapCubes(Json::Value& cubes, uint32_t top) {
                     return false;
                 }
 
-                origin[1] = origin[1].asFloat(0) + top;
+                origin[1] = static_cast<float>(origin[1].asDouble(0.0)) + top;
             }
         } else {
             return false;

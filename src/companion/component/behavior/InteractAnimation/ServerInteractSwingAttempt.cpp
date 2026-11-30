@@ -49,7 +49,6 @@ ServerInteractSwingAttempt::ServerInteractSwingAttempt(ServerPlayer& player, Act
     mOwner   = player.getEntityContext().getWeakRef();
     mLevel   = &player.getLevel();
     mActorId = player.getRuntimeID();
-    mNonce   = session.nonce(player);
 }
 
 void ServerInteractSwingAttempt::finish(bool accepted) {
@@ -58,7 +57,7 @@ void ServerInteractSwingAttempt::finish(bool accepted) {
     auto entity = mOwner->tryUnwrap();
     if (!entity || &*entity != &mPlayer || mPlayer.mRemoved || &mPlayer.getLevel() != mLevel
         || static_cast<std::uint64_t>(mPlayer.getRuntimeID()) != mActorId
-        || ServerInteractSwingSession::getInstance().nonce(mPlayer) != mNonce) {
+        || !ServerInteractSwingSession::getInstance().isIssued(mPlayer, *mSequence)) {
         return;
     }
 

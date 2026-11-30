@@ -1,4 +1,5 @@
 #include "companion/component/ComponentRegistry.h"
+#include <ll/api/memory/Signature.h>
 
 #include "companion/component/types/CompostableComponent.h"
 #include "companion/component/types/ConsumableComponent.h"
@@ -144,7 +145,14 @@ CompoundTag ComponentRegistry::readStack(ItemStackBase const& stack) const {
         result["minecraft:item_lock"] = std::move(lock);
     }
 
-    if (ItemLockHelper::shouldKeepOnDeath(stack)) {
+    using namespace ll::memory_literals;
+    using KeepOnDeath = bool (*)(ItemStackBase const&);
+    // TODO: Request MCAPI for ItemLockHelper::shouldKeepOnDeath(ItemStackBase const&).
+    static auto const keepOnDeath = reinterpret_cast<KeepOnDeath>(
+        "56 57 48 83 EC 38 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 30 48 8B 71 10 48 85 F6 74 ?? 48 8D 3D ?? ?? ?? ?? 48 89 7C 24 20 48 C7 44 24 28 17 00 00 00"_sig
+            .resolve()
+    );
+    if (keepOnDeath && keepOnDeath(stack)) {
         result["minecraft:keep_on_death"] = CompoundTagVariant::object();
     }
 

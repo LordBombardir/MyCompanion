@@ -3,11 +3,10 @@
 #include "companion/component/types/ConsumableComponent.h"
 #include "companion/component/types/FoodComponent.h"
 
-#include <mc/world/item/ItemStackBase.h>
+#include <mc/world/item/ItemStack.h>
 #include <mc/world/item/ItemUseMethod.h>
 
 class Player;
-class ItemStack;
 
 namespace companion {
 
@@ -31,7 +30,7 @@ private:
     [[nodiscard]] bool matches(Player const& player, ItemStackBase const& item) const;
 
     Player&                      mPlayer;
-    ItemStackBase                mSource;
+    ItemStack                    mSource;
     std::optional<Consumable>    mConsumable;
     std::optional<Food>          mFood;
     bool                         mAllowFallback;

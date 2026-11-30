@@ -44,7 +44,6 @@ private:
     HandSlot                          mHand;
     std::optional<WeakEntityRef>      mOwner;
     Level const*                      mLevel = nullptr;
-    std::optional<std::uint64_t>      mNonce;
     std::optional<std::uint64_t>      mSequence;
     std::uint64_t                     mActorId = 0;
     static thread_local RequestScope* mRequest;

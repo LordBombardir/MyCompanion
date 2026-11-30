@@ -2,6 +2,7 @@
 
 #include "companion/component/structs/Profile.h"
 
+#include <ll/api/Expected.h>
 #include <optional>
 
 class ItemStackBase;
@@ -43,5 +44,7 @@ public:
 
 void clearProfileTextures();
 void tickProfileTextures();
+ll::Expected<> registerProfileSkullRenderHooks();
+void           unregisterProfileSkullRenderHooks();
 
 } // namespace companion

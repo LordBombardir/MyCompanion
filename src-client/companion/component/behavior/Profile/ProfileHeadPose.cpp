@@ -1,4 +1,5 @@
 #include "companion/component/behavior/Profile/ProfileHeadPose.h"
+#include "companion/interop/GeometryHandle.h"
 
 #include <limits>
 
@@ -11,11 +12,11 @@ ProfileHeadPose::ProfileHeadPose(ModelPart& part, float factor, std::optional<Ve
   mPreviousScale(part.mScale.get()),
   mPreviousOffset(part.mOffset.get()) {
     // Cube::mOrigin/mSize stay zero in the native polygon constructor.
-    // expandAABB reads polygon vertices without depending on the SDK's opaque PolygonQuad.
+    // The visible bounds are in the polygon vertices.
     float const limit = std::numeric_limits<float>::max();
 
     AABB bounds(Vec3(limit, limit, limit), Vec3(-limit, -limit, -limit));
-    part.expandAABB(bounds);
+    expandProfileModelBounds(part, bounds);
 
     if (!geometryCenter
         && (bounds.min.x > bounds.max.x || bounds.min.y > bounds.max.y || bounds.min.z > bounds.max.z)) {

@@ -61,8 +61,9 @@ ll::Expected<> registerDisplayedItemHooks() {
     if (sDisplayedItemHooked) return {};
     using namespace ll::memory_literals;
 
+    // TODO: Request an API for the renderer shared by item frames and shelves.
     sDisplayedItemTarget =
-        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC E8 05 00 00 48 8D AC 24 80 00 00 00 44 0F 29 BD 50 05 00 00 44 0F 29 B5 40 05 00 00 44 0F 29 AD 30 05 00 00 44 0F 29 A5 20 05 00 00 44 0F 29 9D 10 05 00 00 44 0F 29 95 00 05 00 00 44 0F 29 8D F0 04 00 00 44 0F 29 85 E0 04 00 00 0F 29 BD D0 04 00 00 0F 29 B5 C0 04 00 00 48 C7 85 B8 04 00 00 FE FF FF FF 4D 89 CE"_sig
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 58 05 00 00 48 8D AC 24 80 00 00 00 44 0F 29 85 C0 04 00 00 0F 29 BD B0 04 00 00 0F 29 B5 A0 04 00 00 48 C7 85 98 04 00 00 FE FF FF FF 4C 89 CF 45 89 C7 49 89 D6 48 89 CE"_sig
             .resolve();
 
     if (!sDisplayedItemTarget) {

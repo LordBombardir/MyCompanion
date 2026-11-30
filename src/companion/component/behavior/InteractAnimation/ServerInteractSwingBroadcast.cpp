@@ -16,10 +16,9 @@ namespace companion {
 
 namespace {
 
-bool sendAccepted(ServerPlayer const& owner, InteractSwingResultPacket const& result, bool direct) {
+bool sendAccepted(ServerPlayer const& owner, InteractSwingResultPacket const& result) {
     auto& sessions = ServerInteractSwingSession::getInstance();
-    if (direct ? !sessions.beginDirectBroadcast(owner, result.mSequence)
-               : !sessions.beginBroadcast(owner, result.mNonce, result.mSequence)) {
+    if (!sessions.beginBroadcast(owner, result.mSequence)) {
         return false;
     }
 
@@ -49,8 +48,7 @@ bool sendAccepted(ServerPlayer const& owner, InteractSwingResultPacket const& re
         if (!aliveOwner || &*aliveOwner != &owner || owner.mRemoved || owner.getDimensionId() != dimensionId
             || &owner.getLevel() != &level || &owner.getDimension() != &dimension
             || owner.getRuntimeID() != ActorRuntimeID{result.mActorId}
-            || (direct ? !sessions.isCurrentDirectBroadcast(owner, result.mSequence)
-                       : !sessions.isCurrentBroadcast(owner, result.mNonce, result.mSequence))) {
+            || !sessions.isCurrentBroadcast(owner, result.mSequence)) {
             break;
         }
 
@@ -65,9 +63,8 @@ bool sendAccepted(ServerPlayer const& owner, InteractSwingResultPacket const& re
         auto& player = static_cast<ServerPlayer&>(*alive);
         if (&player != &owner && !dimension.isActorRelevantForPlayer(player, owner)) continue;
 
-        if (auto nonce = sessions.nonce(player)) {
-            auto notification   = result;
-            notification.mNonce = *nonce;
+        if (InteractSwingResultPacket::canSendTo(player)) {
+            auto notification = result;
 
             if (&player != &owner) notification.mRequestId = 0;
             else ownerDelivered = true;
@@ -94,26 +91,26 @@ bool sendAccepted(ServerPlayer const& owner, InteractSwingResultPacket const& re
 void ServerInteractSwingBroadcast::send(ServerPlayer const& owner, InteractSwingResultPacket const& result) {
     auto& sessions = ServerInteractSwingSession::getInstance();
     if (!result.isValid() || owner.isClientSide() || owner.mRemoved
-        || owner.getRuntimeID() != ActorRuntimeID{result.mActorId} || sessions.nonce(owner) != result.mNonce) {
+        || owner.getRuntimeID() != ActorRuntimeID{result.mActorId} || !sessions.isIssued(owner, result.mSequence)) {
         return;
     }
 
     if (!result.mAccepted) {
-        result.sendTo(owner);
+        if (InteractSwingResultPacket::canSendTo(owner)) result.sendTo(owner);
         return;
     }
 
     // A nested direct start already supplied the newer state. Still acknowledge
     // the original request so its client's pending ticket does not time out.
-    if (sessions.isSupersededBroadcast(owner, result.mNonce, result.mSequence)) {
-        result.sendTo(owner);
+    if (sessions.isSupersededBroadcast(owner, result.mSequence)) {
+        if (InteractSwingResultPacket::canSendTo(owner)) result.sendTo(owner);
         return;
     }
 
-    if (!sendAccepted(owner, result, false) && sessions.isSupersededBroadcast(owner, result.mNonce, result.mSequence)) {
+    if (!sendAccepted(owner, result) && sessions.isSupersededBroadcast(owner, result.mSequence)) {
         // Relevance collection can re-enter before the first owner send. The
         // newer event cancels old observers, but must not strand this ticket.
-        result.sendTo(owner);
+        if (InteractSwingResultPacket::canSendTo(owner)) result.sendTo(owner);
     }
 }
 
@@ -138,9 +135,7 @@ void ServerInteractSwingBroadcast::sendDirect(
     event.mHand     = hand;
     event.mAccepted = true;
     event.mState    = std::move(state);
-    // This internal event has no owner nonce/request. sendAccepted constructs
-    // each wire notification with that recipient's actual negotiated nonce.
-    sendAccepted(owner, event, true);
+    sendAccepted(owner, event);
 }
 
 } // namespace companion

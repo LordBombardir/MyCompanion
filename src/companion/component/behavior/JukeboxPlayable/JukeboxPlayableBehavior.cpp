@@ -13,14 +13,19 @@ namespace {
 
 RecordItemComponent const* nativeRecord(ItemStackBase const* stack) {
     if (!stack || stack->isNull() || !stack->mItem || !stack->mItem->isComponentBased()) return nullptr;
-    return static_cast<RecordItemComponent const*>(stack->mItem->getComponent(RecordItemComponent::getIdentifier()));
+    static HashedString const kRecordComponent{"minecraft:record"};
+    return static_cast<RecordItemComponent const*>(stack->mItem->getComponent(kRecordComponent));
+}
+
+ItemStack makeRecordStack(JukeboxSong const& song) {
+    ItemStack record;
+    record.reinit(song.mRecordItemId, 1, 0);
+    return record;
 }
 
 RecordItemComponent const* resolveRecord(JukeboxSong const& song) {
-    ItemStack record;
-    record.reinit(song.mRecordItemId, 1, 0);
-
     // The returned component belongs to the native Item, not to this temporary stack.
+    ItemStack const record = makeRecordStack(song);
     return nativeRecord(&record);
 }
 
@@ -36,19 +41,19 @@ std::optional<bool> JukeboxPlayableBehavior::canInsert(ItemStackBase const& stac
     return song ? std::optional<bool>{resolveRecord(*song) != nullptr} : std::nullopt;
 }
 
+std::optional<ItemStack> JukeboxPlayableBehavior::playbackStack(ItemStackBase const& stack) {
+    if (auto const song = songOverride(&stack)) return makeRecordStack(*song);
+    return std::nullopt;
+}
+
+RecordItemComponent const* JukeboxPlayableBehavior::recordForTooltip(ItemStackBase const& stack) {
+    if (auto const song = songOverride(&stack)) return resolveRecord(*song);
+    return nullptr;
+}
+
 bool readJukeboxMusicDisk(ItemStackBase const* stack) {
     if (auto const song = songOverride(stack)) return resolveRecord(*song) != nullptr;
     return stack && !stack->isNull() && stack->mItem && stack->mItem->isMusicDisk();
-}
-
-bool readJukeboxComponentBased(ItemStackBase const* stack) {
-    if (auto const song = songOverride(stack)) return resolveRecord(*song) != nullptr;
-    return stack && !stack->isNull() && stack->mItem && stack->mItem->isComponentBased();
-}
-
-RecordItemComponent const* readJukeboxRecord(ItemStackBase const* stack) {
-    if (auto const song = songOverride(stack)) return resolveRecord(*song);
-    return nativeRecord(stack);
 }
 
 } // namespace companion

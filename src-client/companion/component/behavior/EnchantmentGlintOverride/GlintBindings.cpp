@@ -13,6 +13,20 @@
 
 namespace companion {
 
+namespace {
+
+void applySerializedOverride(Json::Value& json, bool glint) {
+    // Bedrock now builds the enchanted ID/aux directly in the UI binding.
+    if (json.isObject() && json.isMember("#item_id_aux")) {
+        int const idAux = json["#item_id_aux"].asInt(0);
+        json["#item_id_aux"] = glint ? (idAux | 0x8000) : (idAux & ~0x8000);
+    }
+    json["#companion_glint"] = glint;
+    json["#banner_colors"] = glint ? "companion:glint" : "companion:no_glint";
+}
+
+} // namespace
+
 void GlintBindings::applyStackOverride(InventoryItemRenderer& renderer, ItemStackBase const& stack) {
     if (auto glint = EnchantmentGlintOverrideComponent::get(stack)) renderer.mIsEnchanted = *glint;
 }
@@ -59,13 +73,7 @@ void GlintBindings::applyCollection(
         || bindingNameOverride == "#item_renderer_data") {
         if (stack && !stack->isNull()) {
             if (auto const glint = EnchantmentGlintOverrideComponent::get(*stack)) {
-                if (*glint) {
-                    (*bag.mJsonValue)["#companion_glint"] = true;
-                    (*bag.mJsonValue)["#banner_colors"]   = "companion:glint";
-                } else {
-                    (*bag.mJsonValue)["#companion_glint"] = false;
-                    (*bag.mJsonValue)["#banner_colors"]   = "companion:no_glint";
-                }
+                applySerializedOverride(*bag.mJsonValue, *glint);
             } else if (bag.mJsonValue->isObject()) {
                 bag.mJsonValue->removeMember("#companion_glint");
                 bag.mJsonValue->removeMember("#banner_colors");
@@ -88,19 +96,7 @@ void GlintBindings::applyCursor(
         || bindingNameOverride == "#inventory_selected_item") {
         if (cursorStack && !cursorStack->isNull()) {
             if (auto const glint = EnchantmentGlintOverrideComponent::get(*cursorStack)) {
-                if (bag.mJsonValue->isObject() && bag.mJsonValue->isMember("#item_id_aux")) {
-                    int idAux = (*bag.mJsonValue)["#item_id_aux"].asInt(0);
-                    if (*glint) {
-                        idAux |= 0x8000;
-                    } else {
-                        idAux &= ~0x8000;
-                    }
-
-                    (*bag.mJsonValue)["#item_id_aux"] = idAux;
-                }
-
-                (*bag.mJsonValue)["#companion_glint"] = *glint;
-                (*bag.mJsonValue)["#banner_colors"]   = *glint ? "companion:glint" : "companion:no_glint";
+                applySerializedOverride(*bag.mJsonValue, *glint);
             } else if (bag.mJsonValue->isObject()) {
                 bag.mJsonValue->removeMember("#companion_glint");
                 bag.mJsonValue->removeMember("#banner_colors");

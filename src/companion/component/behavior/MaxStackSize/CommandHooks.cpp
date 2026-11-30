@@ -1,7 +1,11 @@
+#include "companion/component/behavior/MaxStackSize/MaxStackSizeRuntime.h"
 #include "companion/component/behavior/MaxStackSize/StackCapacity.h"
+#include "companion/runtime/SignatureHooks.h"
 #include "companion/runtime/context/ActiveItemStackGuard.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <ll/api/memory/Hook.h>
 #include <mc/server/commands/CommandItem.h>
 #include <mc/server/commands/CommandUtils.h>
@@ -11,16 +15,21 @@
 #include <vector>
 
 namespace companion {
+namespace {
+void*            sCreationTarget = nullptr;
+std::atomic_bool sEnabled{false};
+} // namespace
 
-LL_AUTO_STATIC_HOOK(
+LL_STATIC_HOOK(
     CommandCreateItemStacksHook,
     ll::memory::HookPriority::Normal,
-    &CommandUtils::createItemStacks,
+    reinterpret_cast<std::uintptr_t>(sCreationTarget),
     std::vector<ItemStack>,
     ItemInstance const& item,
     int                 amount,
     int&                given
 ) {
+    if (!sEnabled) return origin(item, amount, given);
     auto const limit = StackCapacity::getLimit(item);
     if (!limit || item.isNull()) return origin(item, amount, given);
 
@@ -31,6 +40,29 @@ LL_AUTO_STATIC_HOOK(
 
     ActiveItemStackGuard const guard(&prototype);
     return origin(prototype, amount, given);
+}
+
+namespace {
+using namespace ll::memory_literals;
+
+// TODO: Request MCAPI for CommandUtils::createItemStacks.
+constexpr std::array kHooks{SignatureHook::bind<CommandCreateItemStacksHook>(
+    "CommandUtils::createItemStacks",
+    "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 78 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 F0 00 00 00 FE FF FF FF 4C 89 CB 45 89 C6"_sig,
+    sCreationTarget
+)};
+} // namespace
+
+ll::Expected<> registerStackCreationHook() {
+    if (sEnabled) return {};
+    if (auto result = installSignatureHooks(kHooks); !result) return result;
+    sEnabled = true;
+    return {};
+}
+
+void unregisterStackCreationHook() {
+    sEnabled = false;
+    (void)removeSignatureHooks(kHooks);
 }
 
 LL_AUTO_TYPE_INSTANCE_HOOK(
@@ -53,23 +85,5 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     return res;
 }
-
-#ifdef LL_PLAT_C
-LL_AUTO_TYPE_INSTANCE_HOOK(
-    CommandItemCreateInstanceSingleArgHook,
-    ll::memory::HookPriority::Normal,
-    CommandItem,
-    static_cast<ItemInstance (CommandItem::*)(int) const>(&CommandItem::createInstance),
-    ItemInstance,
-    int count
-) {
-    auto res = origin(count > 0 ? 1 : count);
-    if (!res.isNull() && count > 1) {
-        res.mCount = static_cast<uchar>(std::clamp(count, 1, 99));
-    }
-
-    return res;
-}
-#endif
 
 } // namespace companion

@@ -1,37 +1,51 @@
 #include "companion/component/util/DamageCauseId.h"
 
 #include "companion/component/util/Identifier.h"
+#include "companion/interop/X64RipRelative.h"
 
-#include <mc/world/actor/ActorDamageSource.h>
+#include <ll/api/memory/Signature.h>
+#include <mc/util/BidirectionalUnorderedMap.h>
 
-#include <array>
 #include <string>
-#include <utility>
 
 namespace companion {
+namespace {
 
-std::optional<SharedTypes::Legacy::ActorDamageCause> DamageCauseId::parse(std::string_view id) {
+using Cause      = SharedTypes::Legacy::ActorDamageCause;
+using CauseNames = BidirectionalUnorderedMap<std::string, Cause>;
+static_assert(offsetof(CauseNames, mLeft) == 0x40);
+
+CauseNames const* causeNames() {
+    using namespace ll::memory_literals;
+    // TODO: Request MCAPI for ActorDamageSource::lookupCause and lookupCauseName.
+    // The LEA in the native map initializer addresses the forward lookup table.
+    static auto const* names = []() -> CauseNames const* {
+        auto const* lea =
+            "48 8D 0D ?? ?? ?? ?? 48 8D 95 20 06 00 00 E8 ?? ?? ?? ?? 90 C7 05 ?? ?? ?? ?? 00 00 00 00"_sig.resolve();
+        return lea ? reinterpret_cast<CauseNames const*>(ripRelativeAddress(lea)) : nullptr;
+    }();
+    return names;
+}
+
+} // namespace
+
+std::optional<Cause> DamageCauseId::parse(std::string_view id) {
     if (id.starts_with("minecraft:")) id.remove_prefix(10);
     if (!Identifier::isValid(id) || id.find(':') != std::string_view::npos) return std::nullopt;
 
-    using Cause = SharedTypes::Legacy::ActorDamageCause;
-    // lookupCause logs an engine error for unknown user input. Build a read-only index from
-    // valid native enum values instead; the sentinel None/All values are not damage causes.
-    static auto const names = [] {
-        std::array<std::pair<std::string, Cause>, static_cast<size_t>(Cause::All)> result;
-        for (size_t i = 0; i < result.size(); ++i) {
-            auto cause = static_cast<Cause>(i);
-            result[i]  = {ActorDamageSource::lookupCauseName(cause), cause};
-        }
-
-        return result;
-    }();
-
-    for (auto const& [name, cause] : names) {
-        if (id == name && !name.empty() && name != "none") return cause;
-    }
-
+    auto const* names = causeNames();
+    if (!names) return std::nullopt;
+    auto const it = names->mRight.find(std::string(id));
+    if (it != names->mRight.end() && name(it->second) == id) return it->second;
     return std::nullopt;
+}
+
+std::string_view DamageCauseId::name(Cause cause) {
+    if (cause <= Cause::None || cause >= Cause::All) return {};
+    auto const* names = causeNames();
+    if (!names) return {};
+    auto const it = names->mLeft.find(cause);
+    return it != names->mLeft.end() && it->second != "none" ? std::string_view(it->second) : std::string_view{};
 }
 
 } // namespace companion

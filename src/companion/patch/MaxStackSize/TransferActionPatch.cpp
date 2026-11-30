@@ -27,10 +27,9 @@ ll::Expected<> applyTransferActionPatch() {
         return {};
     }
 
-    // Pattern in ItemStackRequestActionTransferBase::_read:
-    // 04 BF 41 B6 01 3C BF 0F 87
-    // add al, -65; mov r14b, 1; cmp al, -65; ja error
-    void* checkAddr = "04 BF 41 B6 01 3C BF 0F 87"_sig.resolve();
+    // ItemStackRequestActionTransferBase::_read: add al,-65; save the result flag;
+    // cmp al,-65; ja valid. The two immediates encode the inclusive 1..64 range.
+    void* checkAddr = "04 BF 41 B4 01 3C BF 0F 87 ?? ?? ?? ?? C7 85 10 01 00 00 68 00 00 00"_sig.resolve();
     if (!checkAddr) {
         return ll::makeStringError("Transfer action amount validation signature not found; stacks above 64 are unsafe");
     }

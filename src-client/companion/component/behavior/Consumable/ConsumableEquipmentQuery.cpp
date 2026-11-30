@@ -1,11 +1,27 @@
 #include "companion/component/behavior/Consumable/ConsumableEquipmentQuery.h"
 
 #include "companion/component/behavior/Consumable/ConsumablePoseContext.h"
+#include "companion/interop/NativeMember.h"
+#include <ll/api/memory/Signature.h>
 #include <mc/deps/core/string/HashedString.h>
 #include <mc/util/molang/ExpressionNode.h>
 #include <mc/world/actor/RenderParams.h>
 
 namespace companion {
+
+namespace {
+std::optional<MolangScriptArg> readConstant(ExpressionNode const& node) {
+    using namespace ll::memory_literals;
+    using Read = std::optional<MolangScriptArg> (ExpressionNode::*)() const;
+    // TODO: Request MCAPI for ExpressionNode::_getValueIfConstant.
+    static auto const read = nativeMember<Read>(
+        "55 56 48 81 EC 18 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 90 00 00 00 FE FF FF FF 48 89 D6 C6 85 80 00 00 00 00"_sig
+            .resolve()
+    );
+    if (!read) return std::nullopt;
+    return (node.*read)();
+}
+} // namespace
 
 MolangScriptArg const& ConsumableEquipmentQuery::project(
     RenderParams&                      params,
@@ -17,7 +33,7 @@ MolangScriptArg const& ConsumableEquipmentQuery::project(
 
     HandSlot hand = HandSlot::Mainhand;
     if (!arguments.empty()) {
-        auto const slot = arguments[0]._getValueIfConstant();
+        auto const slot = readConstant(arguments[0]);
         // Native controller gates use constant slots. Do not re-evaluate an
         // expression after origin: it may assign variables or consume randomness.
         if (!slot) return native;
@@ -33,7 +49,7 @@ MolangScriptArg const& ConsumableEquipmentQuery::project(
 
     ItemStackBase const* rendered = nullptr;
     if (arguments.size() == 2) {
-        auto const flag = arguments[1]._getValueIfConstant();
+        auto const flag = readConstant(arguments[1]);
         if (!flag || flag->mType != MolangScriptArgType::Float) return native;
 
         float const value = flag->mPOD.mFloat;

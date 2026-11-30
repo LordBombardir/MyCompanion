@@ -10,11 +10,6 @@ namespace companion {
 
 namespace {
 
-struct Handshake {
-    std::uint32_t mVersion;
-    std::uint64_t mNonce;
-};
-
 auto badMessage() {
     return nonstd::make_unexpected(Bedrock::ErrorInfo<>(std::make_error_code(std::errc::bad_message)));
 }
@@ -30,68 +25,26 @@ bool isHand(unsigned hand) noexcept {
     return hand == static_cast<unsigned>(HandSlot::Mainhand) || hand == static_cast<unsigned>(HandSlot::Offhand);
 }
 
-Bedrock::Result<Handshake> readHandshake(ReadOnlyBinaryStream& stream) {
-    auto version = stream.getUnsignedVarInt();
-    if (!version) return nonstd::make_unexpected(version.error());
-
-    auto nonce = stream.getUnsignedVarInt64();
-    if (!nonce) return nonstd::make_unexpected(nonce.error());
-
-    if (*version == 0 || *nonce == 0) {
-        return nonstd::make_unexpected(Bedrock::ErrorInfo<>(std::make_error_code(std::errc::bad_message)));
-    }
-
-    return Handshake{*version, *nonce};
-}
-
 } // namespace
 
-void InteractSwingHelloPacket::write(BinaryStream& stream) const {
-    stream.writeUnsignedVarInt(mVersion, nullptr, nullptr);
-    stream.writeUnsignedVarInt64(mNonce, nullptr, nullptr);
-}
-
-Bedrock::Result<void> InteractSwingHelloPacket::read(ReadOnlyBinaryStream& stream) {
-    auto handshake = readHandshake(stream);
-    if (!handshake) return nonstd::make_unexpected(handshake.error());
-
-    mVersion = handshake->mVersion;
-    mNonce   = handshake->mNonce;
-    return {};
-}
-
-void InteractSwingWelcomePacket::write(BinaryStream& stream) const {
-    stream.writeUnsignedVarInt(mVersion, nullptr, nullptr);
-    stream.writeUnsignedVarInt64(mNonce, nullptr, nullptr);
-}
-
-Bedrock::Result<void> InteractSwingWelcomePacket::read(ReadOnlyBinaryStream& stream) {
-    auto handshake = readHandshake(stream);
-    if (!handshake) return nonstd::make_unexpected(handshake.error());
-
-    mVersion = handshake->mVersion;
-    mNonce   = handshake->mNonce;
-    return {};
-}
-
 bool InteractSwingRequestPacket::isValid() const noexcept {
-    return mNonce != 0 && mRequestId != 0 && isSource(static_cast<unsigned>(mSource))
+    return mRequestId != 0 && mActorId != 0 && isSource(static_cast<unsigned>(mSource))
         && isHand(static_cast<unsigned>(mHand));
 }
 
 void InteractSwingRequestPacket::write(BinaryStream& stream) const {
-    stream.writeUnsignedVarInt64(mNonce, nullptr, nullptr);
     stream.writeUnsignedVarInt64(mRequestId, nullptr, nullptr);
+    stream.writeUnsignedVarInt64(mActorId, nullptr, nullptr);
     stream.writeUnsignedVarInt(static_cast<unsigned>(mSource), nullptr, nullptr);
     stream.writeUnsignedVarInt(static_cast<unsigned>(mHand), nullptr, nullptr);
 }
 
 Bedrock::Result<void> InteractSwingRequestPacket::read(ReadOnlyBinaryStream& stream) {
-    auto nonce = stream.getUnsignedVarInt64();
-    if (!nonce) return nonstd::make_unexpected(nonce.error());
-
     auto request = stream.getUnsignedVarInt64();
     if (!request) return nonstd::make_unexpected(request.error());
+
+    auto actor = stream.getUnsignedVarInt64();
+    if (!actor) return nonstd::make_unexpected(actor.error());
 
     auto source = stream.getUnsignedVarInt();
     if (!source) return nonstd::make_unexpected(source.error());
@@ -100,23 +53,22 @@ Bedrock::Result<void> InteractSwingRequestPacket::read(ReadOnlyBinaryStream& str
     if (!hand) return nonstd::make_unexpected(hand.error());
 
     // Validate wide wire values before casting the byte-sized SDK enumerations.
-    if (*nonce == 0 || *request == 0 || !isSource(*source) || !isHand(*hand)) return badMessage();
+    if (*request == 0 || *actor == 0 || !isSource(*source) || !isHand(*hand)) return badMessage();
 
-    mNonce     = *nonce;
     mRequestId = *request;
+    mActorId   = *actor;
     mSource    = static_cast<ActorSwingSource>(*source);
     mHand      = static_cast<HandSlot>(*hand);
     return {};
 }
 
 bool InteractSwingResultPacket::isValid() const noexcept {
-    return mNonce != 0 && mSequence != 0 && mActorId != 0 && (mAccepted || mRequestId != 0)
-        && isSource(static_cast<unsigned>(mSource)) && isHand(static_cast<unsigned>(mHand))
+    return mSequence != 0 && mActorId != 0 && (mAccepted || mRequestId != 0) && isSource(static_cast<unsigned>(mSource))
+        && isHand(static_cast<unsigned>(mHand))
         && (!mState || (mAccepted && mState->isReplicable() && mState->mHand == mHand));
 }
 
 void InteractSwingResultPacket::write(BinaryStream& stream) const {
-    stream.writeUnsignedVarInt64(mNonce, nullptr, nullptr);
     stream.writeUnsignedVarInt64(mRequestId, nullptr, nullptr);
     stream.writeUnsignedVarInt64(mSequence, nullptr, nullptr);
     stream.writeUnsignedVarInt64(mActorId, nullptr, nullptr);
@@ -132,9 +84,6 @@ void InteractSwingResultPacket::write(BinaryStream& stream) const {
 }
 
 Bedrock::Result<void> InteractSwingResultPacket::read(ReadOnlyBinaryStream& stream) {
-    auto nonce = stream.getUnsignedVarInt64();
-    if (!nonce) return nonstd::make_unexpected(nonce.error());
-
     auto request = stream.getUnsignedVarInt64();
     if (!request) return nonstd::make_unexpected(request.error());
 
@@ -156,8 +105,8 @@ Bedrock::Result<void> InteractSwingResultPacket::read(ReadOnlyBinaryStream& stre
     auto hasState = stream.getUnsignedVarInt();
     if (!hasState) return nonstd::make_unexpected(hasState.error());
 
-    if (*nonce == 0 || *sequence == 0 || *actor == 0 || !isSource(*source) || !isHand(*hand) || *accepted > 1
-        || *hasState > 1 || (*accepted == 0 && (*request == 0 || *hasState != 0))) {
+    if (*sequence == 0 || *actor == 0 || !isSource(*source) || !isHand(*hand) || *accepted > 1 || *hasState > 1
+        || (*accepted == 0 && (*request == 0 || *hasState != 0))) {
         return badMessage();
     }
 
@@ -186,7 +135,6 @@ Bedrock::Result<void> InteractSwingResultPacket::read(ReadOnlyBinaryStream& stre
         };
     }
 
-    mNonce     = *nonce;
     mRequestId = *request;
     mSequence  = *sequence;
     mActorId   = *actor;

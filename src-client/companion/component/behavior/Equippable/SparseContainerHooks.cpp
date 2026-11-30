@@ -1,7 +1,10 @@
 #include "companion/component/behavior/Equippable/EquipmentValidation.h"
 #include "companion/component/behavior/Equippable/EquippableBehavior.h"
+#include "companion/integration/inventory/ContainerTransferHooks.h"
+#include "companion/runtime/SignatureHooks.h"
 
 #include <algorithm>
+#include <array>
 
 #include <ll/api/memory/Hook.h>
 #include <mc/world/containers/ContainerEnumName.h>
@@ -15,6 +18,9 @@
 namespace companion {
 
 namespace {
+
+void* sCanSetTarget = nullptr;
+void* sCanAddTarget = nullptr;
 
 class SlotCallbackGuard final {
     using Callback = std::function<bool(int, ItemStackBase const&, int)>;
@@ -46,12 +52,12 @@ bool isEquipmentContainer(ContainerEnumName name) {
 
 } // namespace
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     SparseContainerCanSetHook,
     ll::memory::HookPriority::Normal,
-    SparseContainer,
-    &SparseContainer::canSet,
+    reinterpret_cast<std::uintptr_t>(sCanSetTarget),
     ItemSetType,
+    SparseContainer&              container,
     ContainerScreenContext const& context,
     FullContainerName const&      name,
     int                           slot,
@@ -71,21 +77,21 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     // Native delegates duplicate the item-type check instead of calling the virtual validator.
     // Replace only that check for this call; slot, capacity, stacking and removal checks stay native.
-    auto& callbacks = mItemAllowedInSlotCallbacks.get();
+    auto& callbacks = container.mItemAllowedInSlotCallbacks.get();
     // The game's enum hasher differs from the STL used by the mod; do not use find() on its buckets.
     auto callback =
         std::find_if(callbacks.begin(), callbacks.end(), [&](auto const& entry) { return entry.first == name.mName; });
 
     SlotCallbackGuard guard(allowed && *allowed && callback != callbacks.end() ? &callback->second : nullptr);
-    return origin(context, name, slot, item, amount);
+    return origin(container, context, name, slot, item, amount);
 }
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+LL_STATIC_HOOK(
     SparseContainerCanAddHook,
     ll::memory::HookPriority::Normal,
-    SparseContainer,
-    &SparseContainer::canAdd,
+    reinterpret_cast<std::uintptr_t>(sCanAddTarget),
     ItemAddType,
+    SparseContainer const&        container,
     ContainerScreenContext const& context,
     FullContainerName const&      openContainerNetId,
     int                           slot,
@@ -103,6 +109,28 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
         return ItemAddType::None;
     }
 
-    return origin(context, openContainerNetId, slot, item, amount);
+    return origin(container, context, openContainerNetId, slot, item, amount);
 }
+
+namespace {
+using namespace ll::memory_literals;
+// TODO: Request MCAPI for SparseContainer::canSet and canAdd.
+constexpr std::array kHooks{
+    SignatureHook::bind<SparseContainerCanSetHook>(
+        "SparseContainer::canSet",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 83 EC 58 48 8D 6C 24 50 48 C7 45 00 FE FF FF FF 44 8B 6D 78"_sig,
+        sCanSetTarget
+    ),
+    SignatureHook::bind<SparseContainerCanAddHook>(
+        "SparseContainer::canAdd",
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 83 EC 38 48 8D 6C 24 30 48 C7 45 00 FE FF FF FF BE 02 00 00 00"_sig,
+        sCanAddTarget
+    ),
+};
+} // namespace
+
+ll::Expected<> registerSparseEquipmentHooks() { return installSignatureHooks(kHooks); }
+
+void unregisterSparseEquipmentHooks() { (void)removeSignatureHooks(kHooks); }
+
 } // namespace companion

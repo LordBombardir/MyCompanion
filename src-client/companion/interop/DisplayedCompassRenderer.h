@@ -17,7 +17,7 @@ struct SpriteCalculatorRefs;
 
 namespace companion::interop {
 
-// Client 26.51.1, helper 0x559D6D0; caller 0x5598984. The RenderMetadata
+// Client 26.60.5, helper 0x598F2D0; caller 0x598C4C9. The RenderMetadata
 // argument has a nontrivial by-value copy. Stack arguments at entry rsp:
 // +28 calculators, +30 region, +38 position, +40 facing, +48 offset,
 // +50 scale, +58 ignoreLighting, +60 lightEmission (byte), +68 multiplier.

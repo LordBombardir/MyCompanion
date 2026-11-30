@@ -1,5 +1,6 @@
 #include "companion/component/behavior/Profile/ProfileWorldGeometry.h"
 
+#include "companion/interop/GeometryHandle.h"
 #include "companion/interop/PolygonQuad.h"
 
 #include <mc/client/model/geom/Cube.h>
@@ -62,7 +63,7 @@ bool prepareProfileWorldGeometry(ModelPart& part) {
 
     // Keep the bone hierarchy and bind-pose coordinates. Only the representation
     // changes; native compileCubes consumes this owning polygon list unchanged.
-    part.addBox(Vec3(0, 0, 0), Vec3(0, 0, 0), false, 0.0f, mce::Color::WHITE());
+    if (!addProfilePolygonCube(part)) return false;
     part.mCubes.get().back().mPolygons.get() = std::move(faces);
 
     mesh.mQuads->clear();

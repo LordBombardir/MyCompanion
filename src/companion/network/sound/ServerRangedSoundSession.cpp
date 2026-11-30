@@ -4,10 +4,9 @@
 #include "companion/network/sound/ClientRangedSoundSession.h"
 #endif
 
-#include <ll/api/service/Bedrock.h>
 #include <mc/deps/core/utility/BinaryStream.h>
+#include <mc/deps/ecs/WeakEntityRef.h>
 #include <mc/network/MinecraftPackets.h>
-#include <mc/network/ServerNetworkHandler.h>
 #include <mc/network/packet/LevelSoundEventPacket.h>
 #include <mc/network/packet/PlaySoundPacket.h>
 #include <mc/server/ServerPlayer.h>
@@ -30,57 +29,15 @@ ServerRangedSoundSession& ServerRangedSoundSession::getInstance() {
 
 void ServerRangedSoundSession::setEnabled(bool enabled) {
     std::lock_guard lock(mMutex);
-    if (mEnabled == enabled) {
-        return;
-    }
-
     mEnabled = enabled;
-    mPeers.clear();
-}
-
-void ServerRangedSoundSession::accept(ServerPlayer& player, RangedSoundHelloPacket const& hello) {
-    if (player.isClientSide() || player.mRemoved || hello.mVersion != kRangedSoundProtocolVersion || hello.mNonce == 0
-        || hello.mSenderSubId != player.getClientSubId() || static_cast<unsigned>(hello.mSenderSubId) > 3) {
-        return;
-    }
-
-    auto const owner = player.getEntityContext().getWeakRef();
-
-    NetworkIdentifierWithSubId connection{player.getNetworkIdentifier(), player.getClientSubId()};
-
-    std::lock_guard lock(mMutex);
-    if (!mEnabled) {
-        return;
-    }
-
-    std::erase_if(mPeers, [](auto const& entry) { return !entry.second.mOwner.tryUnwrap(); });
-    auto found = mPeers.find(&player);
-
-    if (found != mPeers.end() && found->second.mOwner.tryUnwrap() && found->second.mConnection.id == connection.id
-        && found->second.mConnection.subClientId == connection.subClientId && hello.mNonce <= found->second.mNonce) {
-        return;
-    }
-
-    mPeers.insert_or_assign(&player, Peer{owner, connection, hello.mNonce});
 }
 
 bool ServerRangedSoundSession::send(ServerPlayer& player, RangedSoundPacket& packet) {
-    if (player.isClientSide() || player.mRemoved) return false;
+    if (player.isClientSide() || player.mRemoved || !RangedSoundPacket::canSendTo(player)) return false;
     {
         std::lock_guard lock(mMutex);
         if (!mEnabled || mNextSequence == std::numeric_limits<std::uint64_t>::max()) return false;
 
-        auto found = mPeers.find(&player);
-        if (found == mPeers.end()) return false;
-
-        auto owner = found->second.mOwner.tryUnwrap();
-        if (!owner || &*owner != &player || found->second.mConnection.id != player.getNetworkIdentifier()
-            || found->second.mConnection.subClientId != player.getClientSubId()) {
-            mPeers.erase(found);
-            return false;
-        }
-
-        packet.mNonce    = found->second.mNonce;
         packet.mSequence = ++mNextSequence;
     }
 
@@ -239,38 +196,18 @@ void ServerRangedSoundSession::playResource(Actor& owner, std::string_view name,
 }
 
 ll::Expected<> enableRangedSoundNetwork() {
-    ServerRangedSoundSession::getInstance().setEnabled(true);
 #ifdef LL_PLAT_C
-    ClientRangedSoundSession::getInstance().setEnabled(true);
+    if (auto result = enableClientRangedSoundNetwork(); !result) return result;
 #endif
+    ServerRangedSoundSession::getInstance().setEnabled(true);
     return {};
 }
 
 void disableRangedSoundNetwork() {
-#ifdef LL_PLAT_C
-    ClientRangedSoundSession::getInstance().setEnabled(false);
-#endif
     ServerRangedSoundSession::getInstance().setEnabled(false);
+#ifdef LL_PLAT_C
+    disableClientRangedSoundNetwork();
+#endif
 }
 
-namespace {
-
-class ServerRangedSoundHelloHandler final
-: public ll::network::PacketHandlerBase<ServerRangedSoundHelloHandler, RangedSoundHelloPacket> {
-public:
-    void handlePacket(
-        NetworkIdentifier const&      source,
-        NetEventCallback&             callback,
-        RangedSoundHelloPacket const& packet
-    ) const {
-        auto server = ll::service::getServerNetworkHandler();
-        if (!server || static_cast<NetEventCallback*>(&*server) != &callback) return;
-
-        if (auto* player = server->_getServerPlayer(source, packet.mSenderSubId)) {
-            ServerRangedSoundSession::getInstance().accept(*player, packet);
-        }
-    }
-};
-
-} // namespace
 } // namespace companion

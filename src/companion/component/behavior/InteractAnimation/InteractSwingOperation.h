@@ -45,8 +45,8 @@ public:
 
     [[nodiscard]] static std::optional<InteractSwingState> state(Mob const& mob);
 
-    [[nodiscard]] static std::optional<int> durationOverride(Mob const& mob);
-    [[nodiscard]] static int                nativeDuration(Mob const& mob);
+    [[nodiscard]] static std::optional<int> durationOverride(Mob const& mob, HandSlot hand);
+    [[nodiscard]] static int                nativeDuration(Mob const& mob, HandSlot hand);
 
     // Reconcile an existing client swing without invoking native start/packets.
     // The caller restores the matching native progress after this succeeds.
@@ -121,5 +121,8 @@ private:
 
 [[nodiscard]] ll::Expected<> enableInteractAnimationRuntime();
 void                         disableInteractAnimationRuntime();
+ll::Expected<>               registerSwingHooks();
+void                         unregisterSwingHooks();
+[[nodiscard]] int            readSwingDuration(Mob const& mob, HandSlot hand);
 
 } // namespace companion

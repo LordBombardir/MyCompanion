@@ -7,6 +7,9 @@ class Actor;
 
 namespace companion {
 
+ll::Expected<> registerConsumableFeedHook();
+void           unregisterConsumableFeedHook();
+
 class ConsumablePresentationBehavior final {
 public:
     static void tick(Player& player);

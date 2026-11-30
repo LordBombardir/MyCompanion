@@ -1,23 +1,32 @@
 #include "companion/component/behavior/Equippable/EquipmentAccess.h"
 #include "companion/component/types/EquippableComponent.h"
+#include "companion/runtime/SignatureHooks.h"
 
 #include <ll/api/memory/Hook.h>
 #include <mc/entity/components_json_legacy/EquippableComponent.h>
 #include <mc/world/actor/Actor.h>
 #include <mc/world/item/ItemStack.h>
 
-namespace companion {
+#include <array>
+#include <atomic>
 
-LL_AUTO_TYPE_INSTANCE_HOOK(
+namespace companion {
+namespace {
+void*            sChangedTarget = nullptr;
+std::atomic_bool sEnabled{false};
+} // namespace
+
+LL_STATIC_HOOK(
     EquippableSaddleChangedHook,
     ll::memory::HookPriority::Normal,
-    ::EquippableComponent,
-    &::EquippableComponent::onItemChanged,
+    reinterpret_cast<std::uintptr_t>(sChangedTarget),
     bool,
-    Actor&           owner,
-    uint64           slot,
-    ItemStack const& item
+    ::EquippableComponent const& component,
+    Actor&                       owner,
+    uint64                       slot,
+    ItemStack const&             item
 ) {
+    if (!sEnabled) return origin(component, owner, slot, item);
     // Client actors receive runtime slot data but do not own server event definitions.
     if (!owner.mCurrentDescription.get()) {
         return false;
@@ -33,11 +42,34 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
             ItemStack saddle;
             saddle.reinit("minecraft:saddle", 1, 0);
 
-            return origin(owner, slot, saddle);
+            return origin(component, owner, slot, saddle);
         }
     }
 
-    return origin(owner, slot, item);
+    return origin(component, owner, slot, item);
+}
+
+namespace {
+using namespace ll::memory_literals;
+
+// TODO: Request MCAPI for the native EquippableComponent::onItemChanged.
+constexpr std::array kHooks{SignatureHook::bind<EquippableSaddleChangedHook>(
+    "EquippableComponent::onItemChanged",
+    "55 41 57 41 56 56 57 53 48 81 EC 88 00 00 00 48 8D AC 24 80 00 00 00 48 C7 45 00 FE FF FF FF 80 BA DC 01 00 00 01"_sig,
+    sChangedTarget
+)};
+} // namespace
+
+ll::Expected<> registerSaddleChangedHook() {
+    if (sEnabled) return {};
+    if (auto result = installSignatureHooks(kHooks); !result) return result;
+    sEnabled = true;
+    return {};
+}
+
+void unregisterSaddleChangedHook() {
+    sEnabled = false;
+    (void)removeSignatureHooks(kHooks);
 }
 
 } // namespace companion

@@ -155,7 +155,7 @@ bool ConsumableFoxBehavior::tick(Mob& mob) {
     std::optional<ItemStack> dropped;
     if (remainder) {
         ItemStack result;
-        result.init(*remainder, 1, 0, nullptr, false);
+        result.reinit(*remainder, 1, 0);
 
         if (remaining.isNull()) remaining = result;
         else dropped.emplace(result);

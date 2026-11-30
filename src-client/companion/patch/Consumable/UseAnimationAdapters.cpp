@@ -1,6 +1,6 @@
 #include "companion/component/behavior/Consumable/ConsumableRenderContext.h"
 
-// The game reads Item::mUseAnim inline. These adapters replace two seven-byte
+// The game reads Item::mUseAnim inline. These adapters replace two whole
 // instruction sequences, not function entries. preserve_all is verified with
 // clang-cl's Win64 output; RAX is the result and R11 remains caller-saved.
 // Explicit SEH prologues also allow native stack walking through the adapters.
@@ -34,7 +34,7 @@ companionConsumableTestAnimation:
     .seh_endprologue
     mov rcx, rax
     call companionConsumableAnimationValue
-    xorps xmm7, xmm7
+    xorps xmm10, xmm10
     cmp eax, 0
     lea rsp, [rbp+8]
     pop rbp

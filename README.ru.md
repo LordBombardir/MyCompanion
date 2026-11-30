@@ -20,7 +20,7 @@ MyCompanion позволяет создавать предметы со свои
 
 ## Совместимость и установка
 
-Текущая версия рассчитана на **Minecraft Bedrock 26.51.1**, **LeviLamina 26.51.7** и **Windows x64**.
+Текущая сборка рассчитана на **LeviLamina 26.60.10** и **Windows x64**: **Minecraft Bedrock 26.60.5** для клиента, **BDS 26.60.6** для сервера.
 
 1. Установи [LeviLamina](https://github.com/LiteLDev/LeviLamina) для своей версии игры или сервера.
 2. Выбери сборку MyCompanion для клиента (`client`) или BDS (`server`).

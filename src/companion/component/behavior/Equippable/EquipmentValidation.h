@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ll/api/Expected.h>
 #include <mc/world/containers/ContainerEnumName.h>
 
 #include <optional>
@@ -8,6 +9,9 @@ class ContainerScreenContext;
 class ItemStackBase;
 
 namespace companion {
+
+ll::Expected<> registerEquipmentValidationHooks();
+void           unregisterEquipmentValidationHooks();
 
 class EquipmentValidation final {
 public:

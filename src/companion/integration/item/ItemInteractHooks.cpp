@@ -14,22 +14,19 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     &Player::interact,
     InteractionResult,
     Actor&      actor,
-    Vec3 const& location
+    Vec3 const& location,
+    HandSlot    hand
 ) {
-    EntityDataSpawnContext entityData(
-        getSelectedItem(),
-        this,
-        isClientSide(),
-        &actor,
-        EntityDataSpawnContext::ApplicationPoint::OperationComplete
-    );
-    FoodContext const food(getSelectedItem());
+    auto const& item = getItemInHandSlot(hand);
+    EntityDataSpawnContext
+        entityData(item, this, isClientSide(), &actor, EntityDataSpawnContext::ApplicationPoint::OperationComplete);
+    FoodContext const food(item);
 
-    if (auto const equipped = EquippableBehavior::tryInteract(*this, actor)) {
+    if (auto const equipped = EquippableBehavior::tryInteract(*this, actor, hand)) {
         return *equipped;
     }
 
-    auto const result = origin(actor, location);
+    auto const result = origin(actor, location, hand);
 
     entityData.finish();
     return result;

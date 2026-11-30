@@ -19,7 +19,6 @@ class NetEventCallback;
 
 namespace companion {
 
-class ConsumableUseWelcomePacket;
 class ConsumableUseStatePacket;
 
 class ClientConsumableUseSession final {
@@ -29,7 +28,6 @@ public:
     void setEnabled(bool enabled);
     void beginConnection(NetworkIdentifier const& source, NetEventCallback& callback, IClientInstance& client);
     void endConnection(NetEventCallback& callback);
-    void receive(NetworkIdentifier const& source, NetEventCallback& callback, ConsumableUseWelcomePacket const& packet);
     void receive(NetworkIdentifier const& source, NetEventCallback& callback, ConsumableUseStatePacket const& packet);
 
     [[nodiscard]] std::optional<ConsumableUseState>
@@ -50,8 +48,7 @@ private:
         NetEventCallback*                       mCallback;
         IClientInstance*                        mClient;
         SubClientId                             mSubId;
-        std::uint64_t                           mNonce;
-        bool                                    mReady           = false;
+        std::uint64_t                           mGeneration;
         ILevel const*                           mLevel           = nullptr;
         std::uint64_t                           mRetiredSequence = 0;
         std::unordered_map<std::uint64_t, Pose> mPoses;
@@ -59,7 +56,7 @@ private:
 
     std::mutex              mMutex;
     bool                    mEnabled   = false;
-    std::uint64_t           mNextNonce = 0;
+    std::uint64_t           mNextGeneration = 0;
     std::vector<Connection> mConnections;
 };
 

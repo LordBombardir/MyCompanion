@@ -21,9 +21,11 @@ namespace companion {
 
 namespace {
 
-constexpr std::size_t                                 kInstructionSize = 8;
+constexpr std::size_t                                 kInstructionSize = 10;
 constexpr std::size_t                                 kPageSize        = 4096;
-constexpr std::array<unsigned char, kInstructionSize> kOriginal{0xF3, 0x0F, 0x59, 0xFE, 0xF3, 0x0F, 0x58, 0xF9};
+constexpr std::array<unsigned char, kInstructionSize> kOriginal{
+    0xF3, 0x44, 0x0F, 0x59, 0xD6, 0xF3, 0x44, 0x0F, 0x58, 0xD1
+};
 
 unsigned char*                              sAddress = nullptr;
 void*                                       sRelay   = nullptr;
@@ -93,10 +95,10 @@ ll::Expected<> applyFirstPersonSwingPatch() {
 
     using namespace ll::memory_literals;
 
-    // Client26.51.1, renderFirstPerson [0x47CBE74,0x47CBE7C): two scalar
+    // Client 26.60.5, renderFirstPerson [0x532EE43,0x532EE4D): two scalar
     // instructions. The adjacent native branch targets the end of this window.
     auto* address = static_cast<unsigned char*>(
-        "F3 0F 59 FE F3 0F 58 F9 0F 57 C0 0F 2E F8 72 09 0F 57 C0 F3 0F 51 C7 EB 09 0F 28 C7"_sig.resolve()
+        "F3 44 0F 59 D6 F3 44 0F 58 D1 0F 57 C0 44 0F 2E D0 72 ?? 0F 57 C0 F3 41 0F 51 C2"_sig.resolve()
     );
     if (!address || std::memcmp(address, kOriginal.data(), kOriginal.size()) != 0) {
         return ll::makeStringError("First-person swing interpolation signature not found");
@@ -119,7 +121,7 @@ ll::Expected<> applyFirstPersonSwingPatch() {
         return ll::makeStringError("First-person swing relay is outside rel32 range");
     }
 
-    std::array<unsigned char, kInstructionSize> replacement{0xE8, 0, 0, 0, 0, 0x90, 0x90, 0x90};
+    std::array<unsigned char, kInstructionSize> replacement{0xE8, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90};
 
     auto const displacement = static_cast<std::int32_t>(distance);
     std::memcpy(replacement.data() + 1, &displacement, sizeof(displacement));

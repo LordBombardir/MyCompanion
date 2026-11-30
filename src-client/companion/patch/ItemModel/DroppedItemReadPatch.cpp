@@ -15,7 +15,12 @@
 #include <cstring>
 #include <limits>
 
-extern "C" void companionDroppedRenderStack();
+extern "C" void companionDroppedStackRcx();
+extern "C" void companionDroppedStackRdx();
+extern "C" void companionDroppedStackR8();
+extern "C" void companionDroppedWeakItemRax();
+extern "C" void companionDroppedWeakItemRcx();
+extern "C" void companionDroppedNbtAddress();
 extern "C" void companionDroppedGroupStack();
 
 namespace companion {
@@ -32,7 +37,7 @@ struct DroppedItemRead {
     std::array<unsigned char, kReadSize> mReplacement{};
 };
 
-std::array<DroppedItemRead, 7> sReads;
+std::array<DroppedItemRead, 17> sReads;
 void*                          sRelayPage = nullptr;
 bool                           sPatched   = false;
 
@@ -71,6 +76,11 @@ void* allocateNear(std::uintptr_t target) {
 bool writeReads(bool install) {
     ll::thread::GlobalThreadPauser const paused;
 
+    for (auto const& read : sReads) {
+        auto const& expected = install ? read.mOriginal : read.mReplacement;
+        if (std::memcmp(read.mAddress, expected.data(), expected.size()) != 0) return false;
+    }
+
     std::array<DWORD, sReads.size()> protection{};
     std::size_t                      count = 0;
     for (; count < sReads.size(); ++count) {
@@ -105,27 +115,39 @@ ll::Expected<> applyItemModelDroppedPatch() {
     if (sPatched) return {};
 
     using namespace ll::memory_literals;
-    // Client26.51.1: two whole stack-address LEAs, followed by five inline
-    // Item* reads in ItemRenderer::render. All branches use the same view,
-    // including native block/banner/shield/pot and ordinary item groups.
-    std::array const addresses{
-        "4C 8D B6 B0 03 00 00 4C 89 F1 E8 ?? ?? ?? ?? 84 C0"_sig.resolve(),    // 55AAA26
-        "49 8D 80 B0 03 00 00 48 89 45 E0 44 89 C8 48 89 45 E8"_sig.resolve(), // 55AA4EA
-        "48 8B 86 B8 03 00 00 48 85 C0 74 29 48 8B 08 48 85 C9"_sig.resolve(), // 55AAA4A
-        "48 8B 86 B8 03 00 00 48 85 C0 74 08 4C 8B 28 EB 06"_sig.resolve(),    // 55AAA6E
-        "48 8B 86 B8 03 00 00 48 85 C0 74 6C 48 8B 08 48 85 C9"_sig.resolve(), // 55AAF97
-        "48 8B 86 B8 03 00 00 48 8B 08 48 8B 01 48 8B 40 30 FF 15 ?? ?? ?? ?? 48 8B 80 E0 00 00 00 48 3B 05 ?? ?? ?? ?? 74 8D"_sig
-            .resolve(), // 55AAFBD
-        "48 8B 86 B8 03 00 00 48 8B 08 48 8B 01 48 8B 40 30 FF 15 ?? ?? ?? ?? 48 8B 80 E0 00 00 00 48 3B 05 ?? ?? ?? ?? 0F 84 ?? ?? ?? ??"_sig
-            .resolve(), // 55AAFE4
+    // All changed stack, item and NBT reads use the same view, including the
+    // native special-item branches. The stack vtable and count are unchanged.
+    struct ReadSite {
+        void* mAddress;
+        void (*mAdapter)();
     };
+    std::array const sites{
+        ReadSite{"48 8D 8E D0 03 00 00 48 8B 86 D0 03 00 00 48 8B 40 28"_sig.resolve(), &companionDroppedStackRcx},
+        ReadSite{"48 8B 86 D8 03 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 40 30 FF 15 ?? ?? ?? ?? 48 8B 8E D8 03 00 00"_sig.resolve(), &companionDroppedWeakItemRax},
+        ReadSite{"48 8B 8E D8 03 00 00 48 85 C9 74 ?? 4C 8B 31 EB ??"_sig.resolve(), &companionDroppedWeakItemRcx},
+        ReadSite{"48 8B 86 D8 03 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 40 48"_sig.resolve(), &companionDroppedWeakItemRax},
+        ReadSite{"48 8B 86 D8 03 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 40 30 FF 15 ?? ?? ?? ?? 90 48 85 C0 4C 8B 5D 50"_sig.resolve(), &companionDroppedWeakItemRax},
+        ReadSite{"48 8D 86 E8 03 00 00 4C 8B 20 0F B6 86 80 04 00 00"_sig.resolve(), &companionDroppedNbtAddress},
+        ReadSite{"48 8B 86 D8 03 00 00 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B 30"_sig.resolve(), &companionDroppedWeakItemRax},
+        ReadSite{"48 8D 8E D0 03 00 00 45 31 C0 E8 ?? ?? ?? ?? 90 84 C0 74 ?? 41 C1 EC 0A 41 83 E4 01 F3 0F 11 74 24 28"_sig.resolve(), &companionDroppedStackRcx},
+        ReadSite{"4C 8D 86 D0 03 00 00 49 89 F1 E8 ?? ?? ?? ?? 90 E9 ?? ?? ?? ?? 48 8B 86 D8 03 00 00"_sig.resolve(), &companionDroppedStackR8},
+        ReadSite{"48 8B 86 D8 03 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 40 30 FF 15 ?? ?? ?? ?? 90 48 85 C0 74 ??"_sig.resolve(), &companionDroppedWeakItemRax},
+        ReadSite{"48 8B 86 D8 03 00 00 48 8B 08 48 8B 01 48 8B 40 30 FF 15 ?? ?? ?? ?? 90 48 8B 80 E0 00 00 00 48 3B 05 ?? ?? ?? ?? 74 ??"_sig.resolve(), &companionDroppedWeakItemRax},
+        ReadSite{"48 8B 86 D8 03 00 00 48 8B 08 48 8B 01 48 8B 40 30 FF 15 ?? ?? ?? ?? 90 48 8B 80 E0 00 00 00 48 3B 05 ?? ?? ?? ?? 0F 84 ?? ?? ?? ??"_sig.resolve(), &companionDroppedWeakItemRax},
+        ReadSite{"48 8D 8E D0 03 00 00 45 31 C0 E8 ?? ?? ?? ?? 90 84 C0 74 ?? 41 C1 EC 0A 41 83 E4 01 44 88 64 24 20"_sig.resolve(), &companionDroppedStackRcx},
+        ReadSite{"4C 8D 86 D0 03 00 00 49 89 F1 E8 ?? ?? ?? ?? 90 E9 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ??"_sig.resolve(), &companionDroppedStackR8},
+        ReadSite{"48 8D 8E D0 03 00 00 45 31 C0 E8 ?? ?? ?? ?? 90 84 C0 74 ?? 48 89 F9"_sig.resolve(), &companionDroppedStackRcx},
+        ReadSite{"48 8D 96 D0 03 00 00 49 89 F0 0F 28 DE E8 ?? ?? ?? ??"_sig.resolve(), &companionDroppedStackRdx},
+        ReadSite{"49 8D 80 D0 03 00 00 48 89 45 D8 44 89 C8 48 89 45 E0"_sig.resolve(), &companionDroppedGroupStack},
+    };
+    static_assert(sites.size() == sReads.size() && sites.size() * kRelayStride <= kRelayPageSize);
 
-    for (std::size_t i = 0; i < addresses.size(); ++i) {
-        if (!addresses[i]) return ll::makeStringError("Dropped item model read signature not found");
+    for (std::size_t i = 0; i < sites.size(); ++i) {
+        if (!sites[i].mAddress) return ll::makeStringError("Dropped item model read signature not found");
 
         for (std::size_t j = 0; j < i; ++j) {
-            auto const a = reinterpret_cast<std::uintptr_t>(addresses[i]);
-            auto const b = reinterpret_cast<std::uintptr_t>(addresses[j]);
+            auto const a = reinterpret_cast<std::uintptr_t>(sites[i].mAddress);
+            auto const b = reinterpret_cast<std::uintptr_t>(sites[j].mAddress);
 
             if ((a > b ? a - b : b - a) < kReadSize) return ll::makeStringError("Overlapping dropped item model reads");
         }
@@ -133,30 +155,23 @@ ll::Expected<> applyItemModelDroppedPatch() {
 
     auto const rendering = ItemModelDroppedContext::lockRendering();
 
-    auto* page = static_cast<unsigned char*>(allocateNear(reinterpret_cast<std::uintptr_t>(addresses[0])));
+    auto* page = static_cast<unsigned char*>(allocateNear(reinterpret_cast<std::uintptr_t>(sites[0].mAddress)));
     if (!page) {
         return ll::makeStringError("Cannot allocate dropped item model relays");
     }
 
-    std::array const adapters{&companionDroppedRenderStack, &companionDroppedGroupStack};
     for (std::size_t i = 0; i < sReads.size(); ++i) {
         auto& read    = sReads[i];
-        read.mAddress = static_cast<unsigned char*>(addresses[i]);
+        read.mAddress = static_cast<unsigned char*>(sites[i].mAddress);
 
         std::memcpy(read.mOriginal.data(), read.mAddress, kReadSize);
-        if (i >= adapters.size()) {
-            // mov rax,[r14+8], where R14 is the selected ItemStack. Null/empty
-            // and count guards still inspect the original, whose count matches.
-            read.mReplacement = {0x49, 0x8B, 0x46, 0x08, 0x90, 0x90, 0x90};
-            continue;
-        }
 
         auto* relay = page + i * kRelayStride;
 
         std::array<unsigned char, 6> const jump{0xFF, 0x25, 0, 0, 0, 0};
         std::memcpy(relay, jump.data(), jump.size());
 
-        auto const destination = reinterpret_cast<std::uintptr_t>(adapters[i]);
+        auto const destination = reinterpret_cast<std::uintptr_t>(sites[i].mAdapter);
         std::memcpy(relay + jump.size(), &destination, sizeof(destination));
 
         auto const distance =

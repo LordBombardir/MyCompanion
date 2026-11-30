@@ -19,7 +19,7 @@ namespace companion {
 
 namespace {
 
-enum class StackSource { FramePointer, FrameLocal, R12, R14, R15 };
+enum class StackSource { FramePointer, FrameLocal, R14, R15 };
 enum class DyeQuery { Predicate, Color };
 
 struct DyeReadSpec {
@@ -33,14 +33,14 @@ struct DyeReadSpec {
 struct DyeRead {
     unsigned char*                mAddress = nullptr;
     std::size_t                   mSize    = 0;
-    std::array<unsigned char, 40> mOriginal{};
-    std::array<unsigned char, 40> mReplacement{};
+    std::array<unsigned char, 44> mOriginal{};
+    std::array<unsigned char, 44> mReplacement{};
 };
 
 #ifdef LL_PLAT_C
 std::array<DyeRead, 18> sReads;
 #else
-std::array<DyeRead, 15> sReads;
+std::array<DyeRead, 16> sReads;
 #endif
 
 bool sPatched = false;
@@ -82,136 +82,211 @@ ll::Expected<> applyDyeReadPatch() {
     if (sPatched) return {};
     using namespace ll::memory_literals;
 
-    // Whole query sequences, client/BDS 26.51.1. Each source is the original stack
-    // or its native NBT-preserving copy. Native item identity, recipe results,
-    // restrictions, weighted mixing and inventory actions remain unchanged.
+    // Whole query sequences. Each source is the original stack or its native NBT-preserving copy.
+#ifdef LL_PLAT_S
     std::array const specs{
+        // Loom input and result use the ItemStack pointer stored in the crafting frame.
         DyeReadSpec{
-                    "48 8B 85 A8 01 00 00 48 8B 40 08 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0"_sig
+                    "48 8B 85 B8 01 00 00 48 8B 40 08 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 74 ?? 41 0F B6 46 10"_sig
                 .resolve(),
-                    40, StackSource::FramePointer,
-                    0x1A8,       DyeQuery::Predicate // Server loom input.
+                    44, StackSource::FramePointer,
+                    0x1B8,       DyeQuery::Predicate
         },
         DyeReadSpec{
-                    "48 8B 85 A8 01 00 00 48 8B 40 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 88 85 D7 01 00 00"_sig
+                    "48 8B 85 B8 01 00 00 48 8B 40 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 88 85 E7 01 00 00 48 8B BD B8 00 00 00"_sig
                 .resolve(),
                     30, StackSource::FramePointer,
-                    0x1A8,       DyeQuery::Color // Server loom result.
+                    0x1B8,       DyeQuery::Color
+        },
+        // Cauldron use and mix.
+        DyeReadSpec{
+                    "48 8B 85 90 00 00 00 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 0F 84 ?? ?? ?? ??"_sig
+                .resolve(),
+                    26, StackSource::FrameLocal,
+                    0x88,        DyeQuery::Predicate
         },
         DyeReadSpec{
-                    "48 8B 85 90 00 00 00 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0"_sig.resolve(),
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0 74 ?? 49 8B 46 08"_sig
+                .resolve(),
+                    23, StackSource::R14,
+                    0,           DyeQuery::Predicate
+        },
+        DyeReadSpec{
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 31 C9 3C 0F 0F 87 ?? ?? ?? ??"_sig
+                .resolve(),
+                    23, StackSource::R14,
+                    0,           DyeQuery::Color
+        },
+        // Shaped/special banner patterns and palette selection during assembly.
+        DyeReadSpec{
+                    "49 8B 0F 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 74 ?? 89 F2"_sig.resolve(),
+                    19, StackSource::FrameLocal,
+                    0x40,        DyeQuery::Predicate
+        },
+        DyeReadSpec{
+                    "48 8B 0E 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 48 8D 1D ?? ?? ?? ??"_sig.resolve(),
+                    19, StackSource::FrameLocal,
+                    0x40,        DyeQuery::Predicate
+        },
+        DyeReadSpec{
+                    "48 8B 85 70 01 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 74 ?? 48 8B 85 70 01 00 00"_sig
+                .resolve(),
+                    36, StackSource::FrameLocal,
+                    0x168,       DyeQuery::Predicate
+        },
+        DyeReadSpec{
+                    "48 8B 85 70 01 00 00 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 90 0F B6 C0 89 85 B4 02 00 00"_sig
+                .resolve(),
+                    26, StackSource::FrameLocal,
+                    0x168,       DyeQuery::Color
+        },
+        // Firework crafting.
+        DyeReadSpec{
+                    "48 8B 0B 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 48 8D 1D ?? ?? ?? ??"_sig
+                .resolve(),
+                    24, StackSource::FrameLocal,
+                    0xC8,        DyeQuery::Predicate
+        },
+        DyeReadSpec{
+                    "49 8B 09 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 90 88 45 40 48 8B 95 B8 01 00 00"_sig.resolve(),
+                    19, StackSource::FrameLocal,
+                    0xC8,        DyeQuery::Color
+        },
+        // Sign interaction checks the same local copy for both queries.
+        DyeReadSpec{
+                    "48 8B 45 C8 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 4C 8B 85 38 01 00 00"_sig
+                .resolve(),
+                    23, StackSource::FrameLocal,
+                    0xFFFFFFC0u, DyeQuery::Predicate
+        },
+        DyeReadSpec{
+                    "48 8B 45 C8 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 0F 84 ?? ?? ?? ??"_sig
+                .resolve(),
+                    23, StackSource::FrameLocal,
+                    0xFFFFFFC0u, DyeQuery::Color
+        },
+        // Actor interaction reads the selected hand stack from R14.
+        DyeReadSpec{
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ??"_sig
+                .resolve(),
+                    23, StackSource::R14,
+                    0,           DyeQuery::Predicate
+        },
+        DyeReadSpec{
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 41 B7 0F 41 28 C7 48 8B 4B 10"_sig
+                .resolve(),
+                    23, StackSource::R14,
+                    0,           DyeQuery::Color
+        },
+    };
+#else
+    std::array const specs{
+        DyeReadSpec{
+                    "48 8B 85 B8 01 00 00 48 8B 40 08 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 74 ?? 41 0F B6 46 10"_sig
+                .resolve(),
+                    44, StackSource::FramePointer,
+                    0x1B8,        DyeQuery::Predicate // Loom crafting input.
+        },
+        DyeReadSpec{
+                    "48 8B 85 B8 01 00 00 48 8B 40 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 88 85 E7 01 00 00 48 8B BD B8 00 00 00"_sig
+                .resolve(),
+                    30, StackSource::FramePointer,
+                    0x1B8,        DyeQuery::Color // Loom crafting result.
+        },
+        DyeReadSpec{
+                    "48 8B 85 90 00 00 00 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 0F 84 ?? ?? ?? ??"_sig.resolve(),
                     26, StackSource::FrameLocal,
                     0x88,        DyeQuery::Predicate // CauldronBlock::use.
         },
         DyeReadSpec{
-                    "49 8B 47 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0"_sig.resolve(),
-                    23, StackSource::R15,
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0 74 ?? 49 8B 46 08"_sig.resolve(),
+                    23, StackSource::R14,
                     0,           DyeQuery::Predicate // Cauldron mix input.
         },
         DyeReadSpec{
-                    "49 8B 47 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 31 C9 3C 0F"_sig.resolve(),
-                    23, StackSource::R15,
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 31 C9 3C 0F 0F 87 ?? ?? ?? ??"_sig.resolve(),
+                    23, StackSource::R14,
                     0,           DyeQuery::Color // Cauldron mix palette index.
         },
         DyeReadSpec{
-                    "48 8B 0E 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0 4C 8D AD B8 00 00 00"_sig.resolve(),
-                    19, StackSource::FrameLocal,
-                    0x38,        DyeQuery::Predicate // Banner shaped pattern.
+                    "49 8B 4D 00 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 74 ??"_sig.resolve(),
+                    20, StackSource::FrameLocal,
+                    0x40,        DyeQuery::Predicate // Banner shaped pattern.
         },
         DyeReadSpec{
-                    "48 8B 0F 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 4C 8D AD B8 00 00 00"_sig.resolve(),
+                    "48 8B 0F 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 4C 8D B5 C0 00 00 00"_sig.resolve(),
                     19, StackSource::FrameLocal,
-                    0x38,        DyeQuery::Predicate // Banner special pattern.
+                    0x40,        DyeQuery::Predicate // Banner special pattern.
         },
-#ifdef LL_PLAT_C
         DyeReadSpec{
-                    "48 8B 85 80 01 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0"_sig
+                    "48 8B 85 78 01 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 74 ?? 48 8B 85 78 01 00 00"_sig
                 .resolve(),
                     36, StackSource::FrameLocal,
-                    0x178,       DyeQuery::Predicate // Banner assembly input.
+                    0x170,        DyeQuery::Predicate // Banner assembly input.
         },
         DyeReadSpec{
-                    "48 8B 85 80 01 00 00 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 0F B6 C0"_sig.resolve(),
+                    "48 8B 85 78 01 00 00 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 90 0F B6 C0 89 85 A4 02 00 00"_sig.resolve(),
                     26, StackSource::FrameLocal,
-                    0x178,       DyeQuery::Color // Banner assembly color.
-        },
-#else
-        DyeReadSpec{
-            "48 8B 85 88 01 00 00 48 85 C0 74 ?? 48 8B 08 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0"_sig
-                .resolve(),
-            36,
-            StackSource::FrameLocal,
-            0x180,
-            DyeQuery::Predicate // BDS banner assembly, 0x2C6AE89.
+                    0x170,        DyeQuery::Color // Banner assembly color.
         },
         DyeReadSpec{
-            "48 8B 85 88 01 00 00 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 0F B6 C0"_sig.resolve(),
-            26,
-            StackSource::FrameLocal,
-            0x180,
-            DyeQuery::Color // BDS banner assembly, 0x2C6AEB1.
-        },
-#endif
-        DyeReadSpec{
-                    "48 8B 0B 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 48 8D 1D"_sig.resolve(),
+                    "48 8B 0B 48 85 C9 74 ?? 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 90 48 8D 1D ?? ?? ?? ??"_sig.resolve(),
                     24, StackSource::FrameLocal,
                     0xC8,        DyeQuery::Predicate // Firework crafting input.
         },
         DyeReadSpec{
-                    "49 8B 09 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 88 45 40"_sig.resolve(),
+                    "49 8B 09 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 90 88 45 40 48 8B 95 B8 01 00 00"_sig.resolve(),
                     19, StackSource::FrameLocal,
                     0xC8,        DyeQuery::Color // Firework crafting color.
         },
-#ifdef LL_PLAT_C
         DyeReadSpec{
-                    "48 8B 45 D8 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 3C 0F"_sig.resolve(),
+                    "48 8B 45 D8 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 90 84 C0 74 ?? 31 C9"_sig.resolve(),
                     23, StackSource::FrameLocal,
                     0xFFFFFFD0u, DyeQuery::Color // Sign text, local [RBP-30h].
         },
-#else
         DyeReadSpec{
-            "48 8B 45 C8 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 3C 0F"_sig.resolve(),
-            23,
-            StackSource::FrameLocal,
-            0xFFFFFFC0u,
-            DyeQuery::Color // BDS sign text, [RBP-40h], 0x8B56403.
-        },
-#endif
-        DyeReadSpec{
-                    "48 8B 41 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 8B 8F D8 01 00 00"_sig
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ??"_sig
                 .resolve(),
-                    23, StackSource::R15,
+                    23, StackSource::R14,
                     0,           DyeQuery::Predicate // Actor dye interaction input.
         },
         DyeReadSpec{
-                    "48 8B 41 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 41 B3 0F 41 28 C3"_sig.resolve(),
-                    23, StackSource::R15,
+                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 41 B7 0F 41 28 C7 48 8B 4B 10"_sig.resolve(),
+                    23, StackSource::R14,
                     0,           DyeQuery::Color // Actor dye interaction color.
         },
-#ifdef LL_PLAT_C
         DyeReadSpec{
-                    "49 8B 45 00 48 8B 80 80 00 00 00 4C 89 E9 FF 15 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 63 83 E0 00 00 00"_sig
+                    "49 8B 04 24 48 8B 80 80 00 00 00 4C 89 E1 FF 15 ?? ?? ?? ?? 90 84 C0 74 ?? 48 63 87 E0 00 00 00"_sig
                 .resolve(),
-                    20, StackSource::R12,
+                    20, StackSource::R15,
                     0,           DyeQuery::Predicate // Loom preview input.
         },
         DyeReadSpec{
-                    "49 8B 44 24 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 88 85 1F 02 00 00"_sig.resolve(),
-                    24, StackSource::R12,
+                    "49 8B 47 08 48 8B 08 48 8B 01 48 8B 80 88 00 00 00 FF 15 ?? ?? ?? ?? 88 85 F8 01 00 00 48 8B 9D B8 00 00 00"_sig.resolve(),
+                    23, StackSource::R15,
                     0,           DyeQuery::Color // Loom preview color.
         },
         DyeReadSpec{
-                    "49 8B 46 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0"_sig.resolve(),
-                    23, StackSource::R14,
+                    "49 8B 47 08 48 8B 08 48 8B 01 48 8B 80 80 00 00 00 FF 15 ?? ?? ?? ?? 84 C0 48 8B BC 24 60 01 00 00"_sig.resolve(),
+                    23, StackSource::R15,
                     0,           DyeQuery::Predicate // Sign interaction input.
         },
-#endif
     };
+#endif
+
+    static_assert(specs.size() + 1 == sReads.size());
 
     // A second cauldron path enters the original virtual call ten bytes into
     // the query. Redirect that conditional edge to the complete replacement.
     auto* const entry =
-        static_cast<unsigned char*>("0F 84 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D 88 00 00 00"_sig.resolve());
+        static_cast<unsigned char*>(
+#ifdef LL_PLAT_C
+            "0F 84 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D 88 00 00 00 E8 ?? ?? ?? ?? 90 84 85 78 02 00 00"_sig
+#else
+            "0F 84 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D 88 00 00 00 E8 ?? ?? ?? ?? 90 84 85 7C 02 00 00"_sig
+#endif
+                .resolve()
+        );
     if (!entry) {
         return ll::makeStringError("Cauldron dye entry signature not found");
     }
@@ -258,9 +333,7 @@ ll::Expected<> applyDyeReadPatch() {
         } else {
             read.mReplacement[cursor++] = 0x4C;
             read.mReplacement[cursor++] = 0x89;
-            read.mReplacement[cursor++] = spec.mSource == StackSource::R12 ? 0xE1
-                                        : spec.mSource == StackSource::R14 ? 0xF1
-                                                                           : 0xF9;
+            read.mReplacement[cursor++] = spec.mSource == StackSource::R14 ? 0xF1 : 0xF9;
         }
 
         read.mReplacement[cursor++] = 0x48;
