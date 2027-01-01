@@ -64,7 +64,7 @@ ClientInteractSwingSnapshot::advance(int duration, std::uint64_t elapsedTicks) c
         if (initial.mTime > 0)
             initial.mPrevious = initial.mTime <= duration ? static_cast<float>(initial.mTime - 1) / duration : 0.0f;
         if (initial.mTime >= duration) {
-            initial.mTime     = 0;
+            initial.mTime = 0;
             initial.mSwingingHand.reset();
         }
     }
@@ -104,10 +104,10 @@ bool ClientInteractSwingSnapshot::apply(
 
     if (!InteractSwingOperation::replaceState(mob, mOwner, std::move(state))) return false;
 
-    mob.mSwingTime   = progress.mTime;
+    mob.mSwingTime    = progress.mTime;
     mob.mSwingingHand = progress.mSwingingHand;
-    mob.mAttackAnim  = progress.mCurrent;
-    mob.mOAttackAnim = progress.mPrevious;
+    mob.mAttackAnim   = progress.mCurrent;
+    mob.mOAttackAnim  = progress.mPrevious;
     return true;
 }
 
@@ -143,9 +143,9 @@ ClientInteractSwingSnapshot::started(HandSlot hand, std::optional<InteractSwingS
 
     auto result = *this;
 
-    result.mProgress.mTime     = -1;
+    result.mProgress.mTime         = -1;
     result.mProgress.mSwingingHand = hand;
-    result.mState              = std::move(state);
+    result.mState                  = std::move(state);
     return result;
 }
 

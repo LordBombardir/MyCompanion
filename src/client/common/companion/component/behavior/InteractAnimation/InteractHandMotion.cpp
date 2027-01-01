@@ -23,7 +23,7 @@ std::optional<InteractHandMotion> InteractHandMotion::sample(InteractAnimationTy
                  stab->mFirstPersonOffset.y / ModelUnitsPerWorldUnit,
                  stab->mFirstPersonOffset.z / ModelUnitsPerWorldUnit
             },
-            Vec3{0.0f,                                                 stab->mFirstPersonYaw, stab->mFirstPersonRoll}
+            Vec3{0.0f,                                                stab->mFirstPersonYaw, stab->mFirstPersonRoll}
         };
     }
 

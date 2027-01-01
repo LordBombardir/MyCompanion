@@ -25,10 +25,10 @@ public:
 
 private:
     struct Progress {
-        int   mTime;
+        int                     mTime;
         std::optional<HandSlot> mSwingingHand;
-        float mCurrent;
-        float mPrevious;
+        float                   mCurrent;
+        float                   mPrevious;
     };
 
     ClientInteractSwingSnapshot(

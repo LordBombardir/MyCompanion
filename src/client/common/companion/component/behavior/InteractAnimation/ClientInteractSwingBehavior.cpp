@@ -39,7 +39,7 @@ void ClientInteractSwingBehavior::receive(
         || actor->isLocalPlayer() || actor->getDimensionId() != local->getDimensionId() || client.getLevel() != level)
         return;
 
-    auto& mob     = static_cast<Mob&>(*actor);
+    auto& mob = static_cast<Mob&>(*actor);
     if (!session.acceptResult(client, *level, mob, generation, result)) return;
 
     std::function<bool()> const current = [&] {

@@ -24,10 +24,10 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
 
     ItemStack const source(item);
 
-    auto const native  = ConsumableBehavior::nativeDuration(item);
+    auto const native = ConsumableBehavior::nativeDuration(item);
     auto const kinetic =
         hand == HandSlot::Mainhand ? KineticWeaponBehavior::durationOverride(item, native) : std::nullopt;
-    auto const custom  = kinetic ? std::nullopt : ConsumableBehavior::durationOverride(item, native);
+    auto const custom = kinetic ? std::nullopt : ConsumableBehavior::durationOverride(item, native);
 
     if (kinetic) duration = *kinetic;
     else if (custom) duration = *custom;

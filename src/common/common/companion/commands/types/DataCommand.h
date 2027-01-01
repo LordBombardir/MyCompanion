@@ -11,9 +11,7 @@ namespace companion::commands {
 class DataCommand final {
 public:
     static constexpr char const* getName() { return "data"; }
-    static constexpr char const* getDescription() {
-        return "Show the components of the item in your main hand";
-    }
+    static constexpr char const* getDescription() { return "Show the components of the item in your main hand"; }
     static constexpr CommandPermissionLevel getRequirement() { return CommandPermissionLevel::GameDirectors; }
 
     static CommandFlag getFlag() { return CommandFlagValue::NotCheat; }

@@ -17,11 +17,11 @@ namespace companion {
 
 class ProfileHeadGeometry final {
 public:
-    std::shared_ptr<GeometryGroup>          mGroup;
-    std::vector<ModelPartPtr>               mChildren;
-    std::unique_ptr<SkeletonHeadModel>      mModel;
-    Vec3                                    mCenter{0.0f, -4.0f, 0.0f};
-    bool                                    mBorrowed = false;
+    std::shared_ptr<GeometryGroup>     mGroup;
+    std::vector<ModelPartPtr>          mChildren;
+    std::unique_ptr<SkeletonHeadModel> mModel;
+    Vec3                               mCenter{0.0f, -4.0f, 0.0f};
+    bool                               mBorrowed = false;
 
     ProfileHeadGeometry();
 

@@ -11,7 +11,7 @@ namespace companion {
 
 class JukeboxPlayableBehavior final {
 public:
-    [[nodiscard]] static std::optional<bool> canInsert(ItemStackBase const& stack);
+    [[nodiscard]] static std::optional<bool>        canInsert(ItemStackBase const& stack);
     [[nodiscard]] static std::optional<ItemStack>   playbackStack(ItemStackBase const& stack);
     [[nodiscard]] static RecordItemComponent const* recordForTooltip(ItemStackBase const& stack);
 };

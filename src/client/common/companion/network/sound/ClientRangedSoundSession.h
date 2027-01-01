@@ -41,7 +41,7 @@ private:
     };
 
     std::mutex              mMutex;
-    bool                    mEnabled   = false;
+    bool                    mEnabled        = false;
     std::uint64_t           mNextGeneration = 0;
     std::vector<Connection> mConnections;
 };

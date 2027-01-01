@@ -18,9 +18,9 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     Matrix const&           previousProjection,
     ItemContextFlags        flags
 ) {
-    auto const& item = mHandAnimationState.get()[HandSlot::Mainhand].mItem.get();
+    auto const&                   item = mHandAnimationState.get()[HandSlot::Mainhand].mItem.get();
     ConsumableRenderContext const consumption(mClient.getLocalPlayer(), item);
-    InteractRenderContext const interaction(mClient.getLocalPlayer(), item);
+    InteractRenderContext const   interaction(mClient.getLocalPlayer(), item);
 
     origin(context, previousProjection, flags);
 }
