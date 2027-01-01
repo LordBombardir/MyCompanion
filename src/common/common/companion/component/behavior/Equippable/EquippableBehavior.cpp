@@ -48,6 +48,10 @@ void EquippableBehavior::playSoundEvent(Player& player, SoundEvent const& sound,
 // clang-format on
 
 EquipmentUseResult EquippableBehavior::tryEquip(ItemStack& item, Player& player, ItemStack& equipped) {
+    if (item.isNull() || item.mCount == 0) {
+        return EquipmentUseResult::Unhandled;
+    }
+
     if (auto const eq = EquippableComponent::get(item)) {
         if (eq->swappable) {
             if (!eq->canBeEquippedBy(player)) {

@@ -1,6 +1,7 @@
 #include "companion/patch/Equippable/HeadBlockRenderPatch.h"
 
 #include <ll/api/memory/Signature.h>
+#include <ll/api/thread/GlobalThreadPauser.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -48,15 +49,19 @@ ll::Expected<> applyHeadBlockRenderPatch() {
     // Compute new displacement from (pExitJump + 6) to blockRenderEntry
     auto const newDisp = static_cast<int32_t>(blockRenderEntry - (pExitJump + 6));
 
-    DWORD oldProtect = 0;
-    if (!VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), PAGE_EXECUTE_READWRITE, &oldProtect)) {
-        return ll::makeStringError("VirtualProtect failed when patching _renderHeadGear");
+    {
+        ll::thread::GlobalThreadPauser pauser;
+
+        DWORD oldProtect = 0;
+        if (!VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+            return ll::makeStringError("VirtualProtect failed when patching _renderHeadGear");
+        }
+
+        *sSkullExitDispPtr = newDisp;
+
+        VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), oldProtect, &oldProtect);
+        FlushInstructionCache(GetCurrentProcess(), sSkullExitDispPtr, sizeof(int32_t));
     }
-
-    *sSkullExitDispPtr = newDisp;
-
-    VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), oldProtect, &oldProtect);
-    FlushInstructionCache(GetCurrentProcess(), sSkullExitDispPtr, sizeof(int32_t));
 
     sIsPatched = true;
     return {};
@@ -68,12 +73,16 @@ void restoreHeadBlockRenderPatch() {
         return;
     }
 
-    DWORD oldProtect = 0;
-    if (VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), PAGE_EXECUTE_READWRITE, &oldProtect)) {
-        *sSkullExitDispPtr = sOriginalDisp;
+    {
+        ll::thread::GlobalThreadPauser pauser;
 
-        VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), oldProtect, &oldProtect);
-        FlushInstructionCache(GetCurrentProcess(), sSkullExitDispPtr, sizeof(int32_t));
+        DWORD oldProtect = 0;
+        if (VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+            *sSkullExitDispPtr = sOriginalDisp;
+
+            VirtualProtect(sSkullExitDispPtr, sizeof(int32_t), oldProtect, &oldProtect);
+            FlushInstructionCache(GetCurrentProcess(), sSkullExitDispPtr, sizeof(int32_t));
+        }
     }
 
     sIsPatched = false;

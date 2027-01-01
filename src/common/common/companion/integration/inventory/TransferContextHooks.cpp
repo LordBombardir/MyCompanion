@@ -51,6 +51,8 @@ static ItemStack getSlotStack(ContainerValidationSlotInfo const& info) {
 
 static ItemStack getTransferStack(ContainerScreenValidation& validation, ContainerValidationSlotData const& data) {
 #ifdef LL_PLAT_C
+    if (!sSlotInfoTarget) return {};
+
     using ResolveSlot = ContainerValidationSlotInfo* (*)(ContainerScreenValidation&,
                                                          ContainerValidationSlotInfo*,
                                                          ContainerValidationSlotData const&);
@@ -76,6 +78,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     ::ContainerValidationSlotData const& srcSlotData,
     ::ContainerValidationSlotData const& dstSlotData
 ) {
+    if (!sEnabled) return origin(srcSlotData, dstSlotData);
+
     auto targetItem = getTransferStack(*this, srcSlotData);
     if (targetItem.isNull()) targetItem = getTransferStack(*this, dstSlotData);
 
@@ -95,6 +99,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     bool                           isCheckOnly,
     bool                           forceIgnoreCapacity
 ) {
+    if (!sEnabled) return origin(slotInfo, stack, isWholeStackTransfer, isCheckOnly, forceIgnoreCapacity);
+
     ActiveItemStackGuard const guard(!stack.isNull() ? &stack : nullptr);
     return origin(slotInfo, stack, isWholeStackTransfer, isCheckOnly, forceIgnoreCapacity);
 }
@@ -110,6 +116,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     int                                  transferAmount,
     bool                                 isAllowingPartialTransfer
 ) {
+    if (!sEnabled) return origin(srcSlotData, dstSlotData, transferAmount, isAllowingPartialTransfer);
+
     auto targetItem = getTransferStack(*this, srcSlotData);
     if (targetItem.isNull()) targetItem = getTransferStack(*this, dstSlotData);
 
@@ -156,13 +164,22 @@ ll::Expected<> registerTransferContextHooks() {
             .resolve();
     if (!sSlotInfoTarget) return ll::makeStringError("ContainerScreenValidation slot resolver not found");
 #endif
-    if (auto result = installSignatureHooks(TransferContextHooks); !result) return result;
+    if (auto result = installSignatureHooks(TransferContextHooks); !result) {
+#ifdef LL_PLAT_C
+        sSlotInfoTarget = nullptr;
+#endif
+        return result;
+    }
+
     sEnabled = true;
     return {};
 }
 
 void unregisterTransferContextHooks() {
     sEnabled = false;
+#ifdef LL_PLAT_C
+    sSlotInfoTarget = nullptr;
+#endif
     if (!removeSignatureHooks(TransferContextHooks)) {
         Main::getInstance().getSelf().getLogger().warn("Could not remove transfer context hooks");
     }
@@ -185,6 +202,8 @@ LL_AUTO_TYPE_INSTANCE_HOOK(
     bool const isSwap
 #endif
 ) {
+    if (!sEnabled) return origin(requestAction, isSrcHintSlot, isDstHintSlot, isSwap);
+
     ItemStack targetItem;
 
     auto srcInfo = _validateRequestSlot(requestAction.mSrc, true, isSrcHintSlot);

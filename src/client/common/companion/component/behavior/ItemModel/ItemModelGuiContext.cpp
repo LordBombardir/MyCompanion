@@ -1,14 +1,15 @@
 #include "companion/component/behavior/ItemModel/ItemModelGuiContext.h"
-#include "companion/component/util/Base64Utils.h"
 
 #include "companion/component/ComponentStorage.h"
 #include "companion/component/behavior/ItemModel/ItemModelGuiBindings.h"
 #include "companion/component/types/ItemModelComponent.h"
+#include "companion/component/util/Base64Utils.h"
 
 #include <ll/api/utils/Base64Utils.h>
 #include <mc/client/gui/screens/ItemRendererData.h>
 
 namespace companion {
+
 // This tag belongs only to the renderer's disposable stack, never to inventory
 // or network items. Exact payload comparison also handles reused GUI controls.
 static constexpr std::string_view PayloadTag = "mycompanion:gui_visual_payload";
@@ -28,10 +29,10 @@ static void invalidate(InventoryItemRenderer& renderer, PropertyBag const& bag) 
 }
 
 static std::optional<ItemStack> decode(std::string const& value) {
-    constexpr std::string_view prefix = "companion:item_visual:v1:";
-    if (!value.starts_with(prefix)) return std::nullopt;
+    constexpr std::string_view Prefix = "companion:item_visual:v1:";
+    if (!value.starts_with(Prefix)) return std::nullopt;
 
-    auto encoded = std::string_view(value).substr(prefix.size());
+    auto encoded = std::string_view(value).substr(Prefix.size());
     if (encoded.size() > 2 * 1024 * 1024 || !Base64Utils::isValid(encoded)) return std::nullopt;
 
     auto tag = CompoundTag::fromBinaryNbt(ll::base64_utils::decode(encoded));

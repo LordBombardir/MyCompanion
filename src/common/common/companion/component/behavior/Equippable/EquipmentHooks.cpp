@@ -17,7 +17,6 @@
 #include <mc/world/item/HandSlot.h>
 #include <mc/world/item/HumanoidArmorItem.h>
 #include <mc/world/item/ItemStack.h>
-#include <mc/world/item/VanillaItemNames.h>
 #include <mc/world/item/enchanting/Enchant.h>
 #include <mc/world/item/enchanting/EnchantUtils.h>
 #include <mc/world/level/BlockPos.h>

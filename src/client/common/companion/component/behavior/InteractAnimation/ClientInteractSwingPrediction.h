@@ -11,8 +11,8 @@ class ILevel;
 
 namespace companion {
 
-// Engine-thread state. Network delivery may synchronously re-enter it, so no
-// pending iterator/reference is retained across a native call or packet send.
+// Engine-thread state. Network delivery may synchronously re-enter it.
+// No pending iterator/reference is retained across a native call or packet send.
 class ClientInteractSwingPrediction final {
 public:
     ClientInteractSwingPrediction(IClientInstance& client, ILevel const* level, std::uint64_t generation);
