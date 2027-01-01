@@ -16,11 +16,11 @@ Use it to build adventure maps, quest rewards, server items, and custom gameplay
 - **Map and server tools:** prefilled containers, locks and keys, entity spawn data, and compass targets.
 - **Models and animations:** item model overrides, resource-pack selection data, and player heads with their owners' skins.
 
-There are **40 components**. See the [complete component reference](docs/COMPONENTS.md) for parameters, limitations, and commands.
+There are **40 components**. See the [complete component reference](docs/COMPONENTS.md) for parameters, limitations, and commands, or the [developer API documentation](docs/API.md) to integrate with MyCompanion from C++ mods.
 
 ## Compatibility and installation
 
-The current version targets **Minecraft Bedrock 26.51.1**, **LeviLamina 26.51.7**, and **Windows x64**.
+The current build targets **LeviLamina 26.60.14** on **Windows x64**, with **Minecraft Bedrock 26.60.5** for the client and **BDS 26.60.6** for the server.
 
 1. Install [LeviLamina](https://github.com/LiteLDev/LeviLamina) for your game or server version.
 2. Choose the MyCompanion build for the client (`client`) or BDS (`server`).
@@ -29,7 +29,7 @@ The current version targets **Minecraft Bedrock 26.51.1**, **LeviLamina 26.51.7*
    | Build | Installation directory |
    |---|---|
    | Client | `mods/MyCompanion/` inside the game version directory |
-   | BDS | `plugins/MyCompanion/` inside the server directory |
+   | BDS | `mods/MyCompanion/` inside the server directory |
 
 4. Restart the game or server.
 

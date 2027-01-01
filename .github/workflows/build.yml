@@ -1,8 +1,10 @@
 on:
   pull_request:
   push:
+    branches:
+      - main
   workflow_dispatch:
-  
+
 jobs:
   build:
     runs-on: windows-latest
@@ -13,11 +15,13 @@ jobs:
           - client
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: xmake-io/github-action-setup-xmake@v1
         # with:
         #   xmake-version: branch@master
-      
+
       - uses: actions/cache@v6
         with:
           path: |
