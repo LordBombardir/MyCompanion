@@ -6,7 +6,7 @@
 
 MyCompanion предоставляет C++20 API для чтения, записи, валидации, атомарных патчей и расширения компонентов предметов в стиле Java Edition на объектах Minecraft Bedrock `ItemStackBase`.
 
-Все публичные символы API находятся в пространстве имён `companion::api` (структуры значений и базовые классы компонентов — в `companion`). Заголовки расположены в `src/common/common/companion/api/`, общий заголовок — `companion/api/CompanionApi.h`.
+Все публичные символы API находятся в пространстве имён `companion::api` (структуры значений и базовые классы компонентов — в `companion`). Подготовленные для SDK заголовки располагаются в `bin/include/companion/api/` (или `include/companion/api/` в релизных архивах; исходные заголовки — в `src/common/common/companion/api/`), общий заголовок — `companion/api/CompanionApi.h`.
 
 ## Содержание
 
@@ -54,7 +54,15 @@ MyCompanion поддерживает два варианта подключен�
    "github.com/LordBombardir/MyCompanion" = ">=26.60.0 <26.61.0"
    ```
 
-2. Добавь каталог заголовков MyCompanion (`src/common/common`) и слинкуй библиотеку импорта `MyCompanion.lib` (генерируется рядом с `MyCompanion.dll`).
+2. Добавь каталог заголовков подготовленного SDK и слинкуй библиотеку импорта `MyCompanion.lib`:
+
+   | Артефакт | Локальная сборка `xmake` | Релизный архив |
+   |---|---|---|
+   | Заголовки | `bin/include/` | `include/` |
+   | Библиотека импорта | `bin/lib/MyCompanion.lib` | `lib/MyCompanion.lib` |
+   | Библиотека времени выполнения | `bin/MyCompanion/MyCompanion.dll` | `MyCompanion/MyCompanion.dll` |
+
+   Релизные архивы `server` и `client` содержат `.lib` и `.dll` для соответствующей стороны. При установке через `lip` устанавливается только `MyCompanion/` (сам мод); каталоги SDK `include/` и `lib/` берутся из релизного архива или локальной сборки.
    Сборка ориентирована на **Windows x64**, **LeviLamina 26.60.14** и **C++20** с `_HAS_CXX23=1`.
 
 3. Подключи общий заголовок:
@@ -86,7 +94,9 @@ static bool checkApiVersion(ll::mod::NativeMod& self) {
 
 ### Опциональный сервис через ServiceManager (мягкая зависимость)
 
-Используй `companion::api::CompanionService`, если MyCompanion необязателен. Достаточно подключить заголовок — линковка с `MyCompanion.lib` не требуется.
+Используй `companion::api::CompanionService`, если MyCompanion необязателен. Достаточно подключить подготовленные заголовки (`bin/include/` или `include/` из релизного архива) — линковка с `MyCompanion.lib` не требуется.
+
+> **Регистрация кастомных компонентов при мягкой зависимости:** header-only потребители (без линковки с `MyCompanion.lib`) должны использовать `registerCustomComponent(CustomComponentDescriptor)`. Наследование от `companion::ItemComponent` и вызов `registerComponent(std::unique_ptr<ItemComponent>)` требуют линковки с `MyCompanion.lib`.
 
 `CompanionService` наследует `ll::service::ServiceImpl<CompanionServiceTag, ApiVersion>`, поэтому `ServiceManager` LeviLamina автоматически проверяет совместимость по `ApiVersion`.
 
@@ -254,6 +264,8 @@ static ll::Expected<ItemStack> createRelicBlade() {
                        .equippable(equippable)
                        .useCooldown(cooldown)
                        .customData(extraData)
+                       // Пользовательские компоненты должны быть зарегистрированы заранее (см. раздел «Регистрация пользовательских компонентов» ниже);
+                       // иначе apply() вернёт ошибку неизвестного компонента.
                        .setSnbt("mymod:magic_charge", "50")
                        .remove("repair_cost")
                        .apply();
@@ -351,7 +363,7 @@ static ll::Expected<ItemStack> createRelicBlade() {
 | `setComponentSnbt(ItemStackBase& stack, std::string_view id, std::string_view snbtValue)` | `ll::Expected<void>` | Парсит значение SNBT и передаёт в `setComponentNbt`. |
 | `setComponentJson(ItemStackBase& stack, std::string_view id, Json::Value const& jsonValue)` | `ll::Expected<void>` | Преобразует `Json::Value` в NBT и передаёт в `setComponentNbt`. |
 | `removeComponent(ItemStackBase& stack, std::string_view id)` | `ll::Expected<bool>` | Возвращает `false`, если компонента нет. Иначе публикует `ComponentRemovingEvent` (отменяемое), удаляет, публикует `ComponentRemovedEvent` и возвращает `true`. |
-| `clearAllComponents(ItemStackBase& stack)` | `std::size_t` | Удаляет все присутствующие зарегистрированные компоненты (с событиями удаления) и неизвестные ключи в `mycompanion:components`. Возвращает количество удалённых записей. |
+| `clearAllComponents(ItemStackBase& stack)` | `std::size_t` | Удаляет все присутствующие зарегистрированные компоненты (с событиями удаления). Неизвестные (незарегистрированные) ключи в `mycompanion:components` удаляются напрямую без публикации `ComponentRemovingEvent` / `ComponentRemovedEvent`. Возвращает количество удалённых записей. |
 
 ### Атомарные патчи, создание и выдача предметов
 
@@ -423,14 +435,12 @@ struct CustomComponentDescriptor {
 
 ```cpp
 #include <companion/api/CompanionApi.h>
+#include <companion/component/util/NbtUtils.h>
 
 #include <ll/api/Expected.h>
 
 #include <mc/deps/nbt/CompoundTagVariant.h>
 #include <mc/deps/nbt/IntTag.h>
-#include <mc/deps/nbt/Tag.h>
-
-#include <cstdint>
 
 namespace mymod {
 
@@ -440,16 +450,16 @@ public:
         companion::api::CustomComponentDescriptor descriptor{
             .id        = "mymod:magic_charge",
             .normalize = [](CompoundTagVariant const& raw) -> ll::Expected<CompoundTagVariant> {
-                if (!raw.is_number_integer()) {
-                    return ll::makeStringError("mymod:magic_charge must be an integer in [0, 100]");
+                auto const parsed = companion::nbt::asInteger(raw);
+                if (!parsed) {
+                    return ll::makeStringError("mymod:magic_charge must be an integer in [0, 1000]");
                 }
 
-                std::int64_t const charge = raw.get<IntTag>().data;
-                if (charge < 0 || charge > 100) {
-                    return ll::makeStringError("mymod:magic_charge must be in range 0..100");
+                if (*parsed < 0 || *parsed > 1000) {
+                    return ll::makeStringError("mymod:magic_charge must be in range 0..1000");
                 }
 
-                return CompoundTagVariant{IntTag{static_cast<int>(charge)}};
+                return CompoundTagVariant{IntTag{static_cast<int>(*parsed)}};
             },
         };
 
@@ -615,7 +625,7 @@ private:
 
 ## Потокобезопасность и жизненный цикл
 
-- **Только главный поток для мутаций предметов:** чтение и изменение объектов `ItemStackBase`, вызовы `giveItem`, `createItemStack` и диспетчеризация событий `ll::event::EventBus` должны выполняться в главном потоке Bedrock (потоке сервера в BDS или игровом потоке клиента).
+- **Только главный поток для мутаций предметов и регистрации:** чтение и изменение объектов `ItemStackBase`, вызовы `giveItem`, `createItemStack` и диспетчеризация событий `ll::event::EventBus` должны выполняться в главном потоке Bedrock (потоке сервера в BDS или игровом потоке клиента). `registerCustomComponent`, `unregisterCustomComponent` и `ComponentRegistry` также не являются потокобезопасными и должны вызываться из главного игрового потока (либо с внешней синхронизацией).
 - **Снятие регистрации в `disable()`:** храни каждый `ComponentRegistration` в поле своего мода и вызывай `.reset()` (или давай объекту разрушиться) в `disable()`, **до** выгрузки твоей DLL. Это предотвращает висячие `std::function` и указатели на таблицы виртуальных методов внутри `ComponentRegistry`.
 - **Освобождение сырых токенов и слушателей:** при использовании `registerCustomComponentRaw`, `subscribeService` и `EventBus::emplaceListener` всегда снимай регистрацию в `disable()` (`unregisterCustomComponent` / `EventBus::removeListener`).
 - **Инвалидация сервиса:** при использовании `CompanionService` как мягкой зависимости обрабатывай `service == nullptr` в колбэке `subscribeService` и проверяй `ll::Expected` на каждом вызове на случай выгрузки или перезагрузки MyCompanion.

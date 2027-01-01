@@ -2,7 +2,7 @@ on:
   release:
     types:
       - published
-  
+
 jobs:
   build:
     runs-on: windows-latest
@@ -112,13 +112,13 @@ jobs:
         with:
           name: sha-row-${{ matrix.target_type }}-${{ matrix.mode }}
           path: sha-row.txt
-      
+
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.release.tag_name }}
           files: |
             ${{ github.event.repository.name }}-${{ github.event.release.tag_name }}-${{ matrix.target_type }}-${{ matrix.mode }}-windows-x64.zip
-    
+
   finalize-release-body:
     needs: upload-to-release
     permissions:

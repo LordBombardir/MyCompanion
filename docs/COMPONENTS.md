@@ -2,7 +2,7 @@
 
 # MyCompanion component reference
 
-This reference covers all 40 MyCompanion components for Minecraft Bedrock 26.51.1: their behavior, accepted values, and usage.
+This reference covers all 40 MyCompanion components for Minecraft Bedrock 26.60: their behavior, accepted values, and usage.
 
 ## Contents
 

@@ -20,7 +20,7 @@ There are **40 components**. See the [complete component reference](docs/COMPONE
 
 ## Compatibility and installation
 
-The current build targets **LeviLamina 26.60.10** on **Windows x64**, with **Minecraft Bedrock 26.60.5** for the client and **BDS 26.60.6** for the server.
+The current build targets **LeviLamina 26.60.14** on **Windows x64**, with **Minecraft Bedrock 26.60.5** for the client and **BDS 26.60.6** for the server.
 
 1. Install [LeviLamina](https://github.com/LiteLDev/LeviLamina) for your game or server version.
 2. Choose the MyCompanion build for the client (`client`) or BDS (`server`).
@@ -29,7 +29,7 @@ The current build targets **LeviLamina 26.60.10** on **Windows x64**, with **Min
    | Build | Installation directory |
    |---|---|
    | Client | `mods/MyCompanion/` inside the game version directory |
-   | BDS | `plugins/MyCompanion/` inside the server directory |
+   | BDS | `mods/MyCompanion/` inside the server directory |
 
 4. Restart the game or server.
 

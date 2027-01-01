@@ -6,7 +6,7 @@
 
 MyCompanion exposes a C++20 API for reading, writing, validating, patching, and extending Java-style item components on Minecraft Bedrock `ItemStackBase` objects.
 
-All public API symbols live in `namespace companion::api` (component value structs and base classes live in `namespace companion`). Headers are under `src/common/common/companion/api/`, with umbrella header `companion/api/CompanionApi.h`.
+All public API symbols live in `namespace companion::api` (component value structs and base classes live in `namespace companion`). Staged SDK headers are placed in `bin/include/companion/api/` (or `include/companion/api/` in release archives; source headers live under `src/common/common/companion/api/`), with umbrella header `companion/api/CompanionApi.h`.
 
 ## Contents
 
@@ -54,7 +54,15 @@ Use the direct DLL API when MyCompanion is a required dependency of your mod.
    "github.com/LordBombardir/MyCompanion" = ">=26.60.0 <26.61.0"
    ```
 
-2. Add MyCompanion's include root (`src/common/common`) and link against the import library `MyCompanion.lib` (generated alongside `MyCompanion.dll`).
+2. Add the staged SDK include directory and link against the import library `MyCompanion.lib`:
+
+   | Artifact | Local `xmake` build | Release archive |
+   |---|---|---|
+   | Headers | `bin/include/` | `include/` |
+   | Import library | `bin/lib/MyCompanion.lib` | `lib/MyCompanion.lib` |
+   | Runtime DLL | `bin/MyCompanion/MyCompanion.dll` | `MyCompanion/MyCompanion.dll` |
+
+   The `server` and `client` release archives each ship their respective side's `.lib` and `.dll`. Note that `lip` installs only `MyCompanion/` (the runtime mod); the SDK `include/` and `lib/` directories come from the release archive or a local build.
    The build targets **Windows x64**, **LeviLamina 26.60.14**, and **C++20** with `_HAS_CXX23=1`.
 
 3. Include the umbrella header:
@@ -86,7 +94,9 @@ static bool checkApiVersion(ll::mod::NativeMod& self) {
 
 ### Optional service via ServiceManager (soft dependency)
 
-Use `companion::api::CompanionService` when MyCompanion is optional. You only need the headers (no link against `MyCompanion.lib`).
+Use `companion::api::CompanionService` when MyCompanion is optional. You only need the staged headers (`bin/include/` or `include/` from the release archive) — no link against `MyCompanion.lib`.
+
+> **Custom component registration with soft dependencies:** Header-only soft consumers (not linking `MyCompanion.lib`) should use `registerCustomComponent(CustomComponentDescriptor)`. Subclassing `companion::ItemComponent` and calling `registerComponent(std::unique_ptr<ItemComponent>)` requires linking against `MyCompanion.lib`.
 
 `CompanionService` inherits `ll::service::ServiceImpl<CompanionServiceTag, ApiVersion>`, so LeviLamina's `ServiceManager` enforces ABI/version matching automatically against `ApiVersion`.
 
@@ -254,6 +264,8 @@ static ll::Expected<ItemStack> createRelicBlade() {
                        .equippable(equippable)
                        .useCooldown(cooldown)
                        .customData(extraData)
+                       // Custom components must be registered first (see "Registering custom components" below);
+                       // otherwise apply() returns an unknown-component error.
                        .setSnbt("mymod:magic_charge", "50")
                        .remove("repair_cost")
                        .apply();
@@ -351,7 +363,7 @@ These functions work uniformly on all 40 built-in components and any registered 
 | `setComponentSnbt(ItemStackBase& stack, std::string_view id, std::string_view snbtValue)` | `ll::Expected<void>` | Parses SNBT value and forwards to `setComponentNbt`. |
 | `setComponentJson(ItemStackBase& stack, std::string_view id, Json::Value const& jsonValue)` | `ll::Expected<void>` | Converts `Json::Value` to NBT and forwards to `setComponentNbt`. |
 | `removeComponent(ItemStackBase& stack, std::string_view id)` | `ll::Expected<bool>` | Returns `false` if absent. Otherwise fires `ComponentRemovingEvent` (cancellable), removes, fires `ComponentRemovedEvent`, and returns `true` if removed. |
-| `clearAllComponents(ItemStackBase& stack)` | `std::size_t` | Removes all present registered components (firing removing/removed events) and any unknown stored keys under `mycompanion:components`. Returns the removed count. |
+| `clearAllComponents(ItemStackBase& stack)` | `std::size_t` | Removes all present registered components (firing removing/removed events). Unknown (unregistered) keys under `mycompanion:components` are stripped directly without publishing `ComponentRemovingEvent` / `ComponentRemovedEvent`. Returns the removed count. |
 
 ### Atomic patches, item creation, and giving
 
@@ -423,14 +435,12 @@ Leaving callbacks empty selects sensible defaults:
 
 ```cpp
 #include <companion/api/CompanionApi.h>
+#include <companion/component/util/NbtUtils.h>
 
 #include <ll/api/Expected.h>
 
 #include <mc/deps/nbt/CompoundTagVariant.h>
 #include <mc/deps/nbt/IntTag.h>
-#include <mc/deps/nbt/Tag.h>
-
-#include <cstdint>
 
 namespace mymod {
 
@@ -440,16 +450,16 @@ public:
         companion::api::CustomComponentDescriptor descriptor{
             .id        = "mymod:magic_charge",
             .normalize = [](CompoundTagVariant const& raw) -> ll::Expected<CompoundTagVariant> {
-                if (!raw.is_number_integer()) {
-                    return ll::makeStringError("mymod:magic_charge must be an integer in [0, 100]");
+                auto const parsed = companion::nbt::asInteger(raw);
+                if (!parsed) {
+                    return ll::makeStringError("mymod:magic_charge must be an integer in [0, 1000]");
                 }
 
-                std::int64_t const charge = raw.get<IntTag>().data;
-                if (charge < 0 || charge > 100) {
-                    return ll::makeStringError("mymod:magic_charge must be in range 0..100");
+                if (*parsed < 0 || *parsed > 1000) {
+                    return ll::makeStringError("mymod:magic_charge must be in range 0..1000");
                 }
 
-                return CompoundTagVariant{IntTag{static_cast<int>(charge)}};
+                return CompoundTagVariant{IntTag{static_cast<int>(*parsed)}};
             },
         };
 
@@ -615,7 +625,7 @@ Declared in `companion/api/Utilities.h` inside `namespace companion::api`:
 
 ## Thread safety and lifecycle notes
 
-- **Main thread only for item mutations:** Reading and modifying Bedrock `ItemStackBase` objects, calling `giveItem`, dispatching `ll::event::EventBus` events, and calling `createItemStack` must happen on the Bedrock main thread (server thread on BDS, game thread on client).
+- **Main thread only for item mutations and registration:** Reading and modifying Bedrock `ItemStackBase` objects, calling `giveItem`, dispatching `ll::event::EventBus` events, and calling `createItemStack` must happen on the Bedrock main thread (server thread on BDS, game thread on client). `registerCustomComponent`, `unregisterCustomComponent`, and `ComponentRegistry` are also not thread-safe and must be called from the main game thread (or externally synchronized).
 - **Unregister custom components in `disable()`:** Hold every `ComponentRegistration` as a member of your mod and call `.reset()` (or let it destroy) during `disable()`, **before** your DLL unloads. This prevents dangling `std::function` targets or vtable pointers inside `ComponentRegistry`.
 - **Clean up raw tokens and listeners:** When using `registerCustomComponentRaw`, `subscribeService`, or `EventBus::emplaceListener`, always pair registration in `enable()` with unregistration (`unregisterCustomComponent` / `EventBus::removeListener`) in `disable()`.
 - **Service invalidation:** When consuming `CompanionService` as a soft dependency, handle `service == nullptr` in your `subscribeService` callback and check `ll::Expected` results on every call in case MyCompanion is unloaded or reloaded.
