@@ -25,12 +25,12 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant>  normalize(CompoundTagVariant const& raw) const override;
-    [[nodiscard]] static std::optional<std::string> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant>  normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI static std::optional<std::string> get(ItemStackBase const& stack);
 
     // Native items also have a default model identity, even without a patch.
-    [[nodiscard]] static std::string effectiveId(ItemStackBase const& stack);
-    [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
+    MYCOMPANION_NDAPI static std::string effectiveId(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
 };
 
 } // namespace companion

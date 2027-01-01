@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTag.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
@@ -13,9 +15,9 @@ struct EntityData {
     std::string mId;
     CompoundTag mData;
 
-    [[nodiscard]] bool                            matches(std::string_view actorId) const;
-    [[nodiscard]] CompoundTag                     toNbt() const;
-    [[nodiscard]] static ll::Expected<EntityData> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI bool                            matches(std::string_view actorId) const;
+    MYCOMPANION_NDAPI CompoundTag                     toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<EntityData> parse(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

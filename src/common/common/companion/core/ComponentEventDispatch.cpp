@@ -1,11 +1,14 @@
 #include "companion/core/ComponentEventDispatch.h"
 
 #include "companion/api/Events.h"
+#include "companion/component/ComponentRegistry.h"
 #include "companion/component/ItemComponent.h"
 
 #include <ll/api/event/EventBus.h>
 
 #include <fmt/format.h>
+
+#include <string>
 
 namespace companion {
 
@@ -18,22 +21,27 @@ std::string formatComponentDisplayId(std::string_view id) {
 }
 
 bool applyComponentWithEvents(ItemStackBase& stack, ItemComponent const& component, CompoundTagVariant const& value) {
-    auto&                  bus                 = ll::event::EventBus::getInstance();
-    bool const             hasApplyingListener = bus.getListenerCount<api::ComponentApplyingEvent>() > 0;
-    bool const             hasAppliedListener  = bus.getListenerCount<api::ComponentAppliedEvent>() > 0;
-    std::string_view const id                  = component.getId();
+    auto&             bus = ll::event::EventBus::getInstance();
+    std::string const id{component.getId()};
 
-    if (hasApplyingListener) {
+    if (bus.getListenerCount<api::ComponentApplyingEvent>() > 0) {
         api::ComponentApplyingEvent event(stack, id, value);
         bus.publish(event);
         if (event.isCancelled()) {
             return false;
         }
+
+        auto const* active = ComponentRegistry::getInstance().find(id);
+        if (!active) {
+            return false;
+        }
+
+        active->apply(stack, value);
+    } else {
+        component.apply(stack, value);
     }
 
-    component.apply(stack, value);
-
-    if (hasAppliedListener) {
+    if (bus.getListenerCount<api::ComponentAppliedEvent>() > 0) {
         api::ComponentAppliedEvent event(stack, id, value);
         bus.publish(event);
     }
@@ -42,22 +50,27 @@ bool applyComponentWithEvents(ItemStackBase& stack, ItemComponent const& compone
 }
 
 bool removeComponentWithEvents(ItemStackBase& stack, ItemComponent const& component) {
-    auto&                  bus                 = ll::event::EventBus::getInstance();
-    bool const             hasRemovingListener = bus.getListenerCount<api::ComponentRemovingEvent>() > 0;
-    bool const             hasRemovedListener  = bus.getListenerCount<api::ComponentRemovedEvent>() > 0;
-    std::string_view const id                  = component.getId();
+    auto&             bus = ll::event::EventBus::getInstance();
+    std::string const id{component.getId()};
 
-    if (hasRemovingListener) {
+    if (bus.getListenerCount<api::ComponentRemovingEvent>() > 0) {
         api::ComponentRemovingEvent event(stack, id);
         bus.publish(event);
         if (event.isCancelled()) {
             return false;
         }
+
+        auto const* active = ComponentRegistry::getInstance().find(id);
+        if (!active) {
+            return false;
+        }
+
+        active->remove(stack);
+    } else {
+        component.remove(stack);
     }
 
-    component.remove(stack);
-
-    if (hasRemovedListener) {
+    if (bus.getListenerCount<api::ComponentRemovedEvent>() > 0) {
         api::ComponentRemovedEvent event(stack, id);
         bus.publish(event);
     }

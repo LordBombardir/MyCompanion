@@ -29,10 +29,10 @@ struct Consumable {
     bool                       mHasConsumeParticles = true;
     std::vector<ConsumeEffect> mOnConsumeEffects;
 
-    [[nodiscard]] int                               durationTicks() const;
-    [[nodiscard]] SharedTypes::Legacy::UseAnimation nativeAnimation() const;
-    [[nodiscard]] CompoundTag                       toNbt() const;
-    [[nodiscard]] static ll::Expected<Consumable>   parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI int durationTicks() const;
+    MYCOMPANION_NDAPI SharedTypes::Legacy::UseAnimation nativeAnimation() const;
+    MYCOMPANION_NDAPI CompoundTag                       toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<Consumable>   parse(CompoundTagVariant const& raw);
 };
 
 /**
@@ -78,8 +78,8 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
-    [[nodiscard]] static std::optional<Consumable> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI static std::optional<Consumable> get(ItemStackBase const& stack);
 };
 
 } // namespace companion

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,7 +16,7 @@ struct JukeboxSong {
     std::string mRecordItemId;
     std::string mDescriptionKey;
 
-    [[nodiscard]] static std::optional<JukeboxSong> parseId(std::string_view id);
+    MYCOMPANION_NDAPI static std::optional<JukeboxSong> parseId(std::string_view id);
 };
 
 } // namespace companion

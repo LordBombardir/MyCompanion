@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <mc/deps/shared_types/legacy/LevelSoundEvent.h>
 
 #include <optional>
@@ -18,22 +20,25 @@ struct SoundEvent {
     SoundEventIdentifier mSoundId;
     std::optional<float> mRange;
 
-    SoundEvent();
-    explicit SoundEvent(SharedTypes::Legacy::LevelSoundEvent event, std::optional<float> range = std::nullopt);
-    explicit SoundEvent(std::string soundName, std::optional<float> range = std::nullopt);
+    MYCOMPANION_API SoundEvent();
+    MYCOMPANION_API explicit SoundEvent(
+        SharedTypes::Legacy::LevelSoundEvent event,
+        std::optional<float>                 range = std::nullopt
+    );
+    MYCOMPANION_API explicit SoundEvent(std::string soundName, std::optional<float> range = std::nullopt);
 
-    SoundEvent(SoundEvent const& other);
-    SoundEvent& operator=(SoundEvent const& other);
+    MYCOMPANION_API             SoundEvent(SoundEvent const& other);
+    MYCOMPANION_API SoundEvent& operator=(SoundEvent const& other);
 
-    SoundEvent(SoundEvent&& other) noexcept;
-    SoundEvent& operator=(SoundEvent&& other) noexcept;
+    MYCOMPANION_API             SoundEvent(SoundEvent&& other) noexcept;
+    MYCOMPANION_API SoundEvent& operator=(SoundEvent&& other) noexcept;
 
     ~SoundEvent() = default;
 
-    [[nodiscard]] bool        empty() const;
-    [[nodiscard]] std::string toString() const;
+    MYCOMPANION_NDAPI bool empty() const;
+    MYCOMPANION_NDAPI std::string toString() const;
 
-    [[nodiscard]] static SoundEvent fromString(std::string_view name, std::optional<float> range = std::nullopt);
+    MYCOMPANION_NDAPI static SoundEvent fromString(std::string_view name, std::optional<float> range = std::nullopt);
 };
 
 } // namespace companion

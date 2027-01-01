@@ -55,15 +55,15 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
 
-    void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
+    MYCOMPANION_API void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
 
-    [[nodiscard]] static std::optional<Profile> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI static std::optional<Profile> get(ItemStackBase const& stack);
 
-    [[nodiscard]] static std::optional<Profile> decode(CompoundTagVariant const& value);
+    MYCOMPANION_NDAPI static std::optional<Profile> decode(CompoundTagVariant const& value);
 
-    [[nodiscard]] static CompoundTag encode(Profile const& profile);
+    MYCOMPANION_NDAPI static CompoundTag encode(Profile const& profile);
 };
 
 } // namespace companion

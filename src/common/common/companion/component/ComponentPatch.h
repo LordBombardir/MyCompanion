@@ -3,6 +3,8 @@
 #include "companion/api/Export.h"
 #include "companion/component/ItemComponent.h"
 
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace companion {
@@ -20,7 +22,7 @@ public:
 
 private:
     struct Change {
-        ItemComponent const*              component;
+        std::string                       id;
         std::optional<CompoundTagVariant> value; // std::nullopt => remove
     };
 

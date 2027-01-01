@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
 
@@ -11,8 +13,8 @@ struct InteractAnimation {
     InteractAnimationType mType     = InteractAnimationType::Whack;
     int                   mDuration = 6;
 
-    [[nodiscard]] CompoundTag                            toNbt() const;
-    [[nodiscard]] static ll::Expected<InteractAnimation> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI CompoundTag                            toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<InteractAnimation> parse(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

@@ -10,8 +10,8 @@ struct Compostable {
     Provider mProvider = Provider::Constant;
     float    mLayers   = 0.0f;
 
-    [[nodiscard]] bool usesRandom(int currentLevel) const;
-    [[nodiscard]] int  resolveLayers(int currentLevel, int randomPercent) const;
+    MYCOMPANION_NDAPI bool usesRandom(int currentLevel) const;
+    MYCOMPANION_NDAPI int  resolveLayers(int currentLevel, int randomPercent) const;
 
     MYCOMPANION_NDAPI CompoundTagVariant toNbt() const;
 };
@@ -51,8 +51,8 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant>  normalize(CompoundTagVariant const& raw) const override;
-    [[nodiscard]] static std::optional<Compostable> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant>  normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI static std::optional<Compostable> get(ItemStackBase const& stack);
 };
 
 } // namespace companion

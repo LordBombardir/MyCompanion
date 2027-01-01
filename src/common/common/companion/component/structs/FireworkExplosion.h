@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
 
@@ -20,12 +22,12 @@ struct FireworkExplosion {
     bool                       mHasTrail   = false;
     bool                       mHasTwinkle = false;
 
-    [[nodiscard]] CompoundTag   toNbt() const;
-    [[nodiscard]] CompoundTag   toBedrockNbt() const;
-    [[nodiscard]] std::uint32_t displayColor() const;
+    MYCOMPANION_NDAPI CompoundTag toNbt() const;
+    MYCOMPANION_NDAPI CompoundTag toBedrockNbt() const;
+    MYCOMPANION_NDAPI std::uint32_t displayColor() const;
 
-    [[nodiscard]] static ll::Expected<FireworkExplosion> parse(CompoundTagVariant const& raw);
-    [[nodiscard]] static std::uint8_t                    closestNativeColor(std::uint32_t rgb);
+    MYCOMPANION_NDAPI static ll::Expected<FireworkExplosion> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI static std::uint8_t                    closestNativeColor(std::uint32_t rgb);
 };
 
 } // namespace companion

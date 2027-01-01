@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
 #include <mc/world/effect/MobEffectIds.h>
@@ -20,8 +22,8 @@ struct StatusEffect {
     bool         mShowParticles = true;
     bool         mShowIcon      = true;
 
-    [[nodiscard]] CompoundTag                       toNbt() const;
-    [[nodiscard]] static ll::Expected<StatusEffect> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI CompoundTag                       toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<StatusEffect> parse(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

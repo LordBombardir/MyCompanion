@@ -12,7 +12,7 @@ struct CookingNumber {
     bool        mDefaultSpeed       = false;
     std::string mProviderId;
 
-    [[nodiscard]] float resolve(bool fastFurnace) const;
+    MYCOMPANION_NDAPI float resolve(bool fastFurnace) const;
 };
 
 struct CookingFuel {
@@ -21,9 +21,9 @@ struct CookingFuel {
     CookingNumber        mBurnTime;
     CookingNumber        mSpeedMultiplier;
 
-    [[nodiscard]] int   burnTicks(bool fastFurnace) const;
-    [[nodiscard]] float speed(bool fastFurnace) const;
-    [[nodiscard]] int   recipeTicks(bool fastFurnace) const;
+    MYCOMPANION_NDAPI int   burnTicks(bool fastFurnace) const;
+    MYCOMPANION_NDAPI float speed(bool fastFurnace) const;
+    MYCOMPANION_NDAPI int   recipeTicks(bool fastFurnace) const;
 
     MYCOMPANION_NDAPI CompoundTagVariant toNbt() const;
 };
@@ -67,8 +67,8 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant>  normalize(CompoundTagVariant const& raw) const override;
-    [[nodiscard]] static std::optional<CookingFuel> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant>  normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI static std::optional<CookingFuel> get(ItemStackBase const& stack);
 };
 
 } // namespace companion

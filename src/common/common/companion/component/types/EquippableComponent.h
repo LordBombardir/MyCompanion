@@ -32,7 +32,7 @@ struct Equippable {
      * @param actor Target entity (player, mob, or armor stand).
      * @return true if allowedEntities is not specified (all entities allowed) or actor matches the criteria.
      */
-    [[nodiscard]] bool canBeEquippedBy(Actor const& actor) const;
+    MYCOMPANION_NDAPI bool canBeEquippedBy(Actor const& actor) const;
 };
 
 /**
@@ -73,7 +73,7 @@ struct Equippable {
  * - `asset_id` (string, format `assets/<namespace>/equipment/<id>.json`):
  *   Resource location of the equipment model in Java resource packs.
  *   - **Status**: [No plans to support] (Java Edition specific equipment model format;
- *     for the head slot, 3D blocks already render via @ref HeadBlockRenderHook).
+ *     for the head slot, 3D blocks already render via @ref applyHeadBlockRenderPatch).
  *     Preserved in NBT for round-trip compatibility.
  * - `camera_overlay` (string, format `assets/<namespace>/textures/<id>`):
  *   First-person camera overlay texture (similar to wearing a carved pumpkin).
@@ -96,12 +96,12 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
 
-    [[nodiscard]] static std::optional<Equippable> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI static std::optional<Equippable> get(ItemStackBase const& stack);
 
     /// Converts a string slot name ("head", "chest", ...) into an EquipmentSlot enum value.
-    [[nodiscard]] static std::optional<SharedTypes::Legacy::EquipmentSlot> parseSlot(std::string_view name);
+    MYCOMPANION_NDAPI static std::optional<SharedTypes::Legacy::EquipmentSlot> parseSlot(std::string_view name);
 
     /// Converts an EquipmentSlot enum value into its canonical string slot name.
     MYCOMPANION_NDAPI static std::string_view slotName(SharedTypes::Legacy::EquipmentSlot slot);

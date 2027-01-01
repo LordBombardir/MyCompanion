@@ -10,8 +10,8 @@ namespace companion {
 struct DeathProtection {
     std::vector<ConsumeEffect> mDeathEffects;
 
-    [[nodiscard]] CompoundTag                          toNbt() const;
-    [[nodiscard]] static ll::Expected<DeathProtection> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI CompoundTag                          toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<DeathProtection> parse(CompoundTagVariant const& raw);
 };
 
 /**
@@ -44,8 +44,8 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant>      normalize(CompoundTagVariant const& raw) const override;
-    [[nodiscard]] static std::optional<DeathProtection> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant>      normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI static std::optional<DeathProtection> get(ItemStackBase const& stack);
 };
 
 } // namespace companion

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "companion/api/Export.h"
 #include "companion/component/structs/SoundEvent.h"
 #include "companion/component/structs/StatusEffect.h"
 
@@ -21,7 +22,7 @@ struct ClearStatusEffects {};
 
 struct TeleportRandomly {
     static constexpr float MaxDiameter = 2147483520.0f;
-    float                  mDiameter    = 16.0f;
+    float                  mDiameter   = 16.0f;
 };
 
 struct PlayConsumeSound {
@@ -42,8 +43,8 @@ struct ConsumeEffect {
         std::variant<ApplyStatusEffects, RemoveStatusEffects, ClearStatusEffects, TeleportRandomly, PlayConsumeSound>;
     Value mValue;
 
-    [[nodiscard]] CompoundTag                        toNbt() const;
-    [[nodiscard]] static ll::Expected<ConsumeEffect> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI CompoundTag                        toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<ConsumeEffect> parse(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

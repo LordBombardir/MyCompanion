@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
 #include <mc/world/item/ItemStack.h>
@@ -17,15 +19,15 @@ struct ItemStackValue {
     int         mData  = 0;
     CompoundTag mComponents;
 
-    [[nodiscard]] CompoundTag               toNbt() const;
-    [[nodiscard]] ll::Expected<ItemStack>   createStack() const;
-    [[nodiscard]] ll::Expected<CompoundTag> toBedrockNbt() const;
+    MYCOMPANION_NDAPI CompoundTag toNbt() const;
+    MYCOMPANION_NDAPI ll::Expected<ItemStack> createStack() const;
+    MYCOMPANION_NDAPI ll::Expected<CompoundTag> toBedrockNbt() const;
 
     /// Validates user input, normalizes each nested component and verifies the native item/count.
-    [[nodiscard]] static ll::Expected<ItemStackValue> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI static ll::Expected<ItemStackValue> parse(CompoundTagVariant const& raw);
 
     /// Reads a value produced by parse(); nested component payloads are already normalized.
-    [[nodiscard]] static ll::Expected<ItemStackValue> readNormalized(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI static ll::Expected<ItemStackValue> readNormalized(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

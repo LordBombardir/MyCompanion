@@ -22,11 +22,7 @@ public:
     template <std::derived_from<ItemComponent> T, class... Args>
     T& add(Args&&... args) {
         auto component = std::make_unique<T>(std::forward<Args>(args)...);
-
-        auto& ref = *component;
-
-        mComponents[std::string{ref.getId()}] = std::move(component);
-        return ref;
+        return static_cast<T&>(addComponentInternal(std::move(component)));
     }
 
     MYCOMPANION_API void registerBuiltins();
@@ -51,6 +47,8 @@ public:
     MYCOMPANION_NDAPI static std::optional<std::string_view> normalizeId(std::string_view id);
 
 private:
+    MYCOMPANION_API ItemComponent& addComponentInternal(std::unique_ptr<ItemComponent> component);
+
     template <std::derived_from<ItemComponent> T, class... Args>
     T& addBuiltin(Args&&... args) {
         auto& ref = add<T>(std::forward<Args>(args)...);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "companion/api/Export.h"
 #include "companion/component/structs/SoundEvent.h"
 
 #include <ll/api/Expected.h>
@@ -16,7 +17,7 @@ struct KineticWeapon {
         float mMinSpeed         = 0.0f;
         float mMinRelativeSpeed = 0.0f;
 
-        [[nodiscard]] CompoundTag toNbt() const;
+        MYCOMPANION_NDAPI CompoundTag toNbt() const;
     };
 
     // The internal delay is unsigned; condition durations use the sign bit to
@@ -33,8 +34,8 @@ struct KineticWeapon {
     std::optional<SoundEvent> mSound;
     std::optional<SoundEvent> mHitSound;
 
-    [[nodiscard]] CompoundTag                        toNbt() const;
-    [[nodiscard]] static ll::Expected<KineticWeapon> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI CompoundTag                        toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<KineticWeapon> parse(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

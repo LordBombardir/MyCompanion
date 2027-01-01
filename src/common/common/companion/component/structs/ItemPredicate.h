@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
 
@@ -23,9 +25,9 @@ struct ItemPredicate {
     CompoundTag                             mComponents;
     std::optional<CompoundTag>              mCustomData;
 
-    [[nodiscard]] static ll::Expected<ItemPredicate>
-                              parse(CompoundTagVariant const& raw, bool normalizeComponents = true);
-    [[nodiscard]] CompoundTag toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<ItemPredicate>
+                                  parse(CompoundTagVariant const& raw, bool normalizeComponents = true);
+    MYCOMPANION_NDAPI CompoundTag toNbt() const;
 };
 
 } // namespace companion

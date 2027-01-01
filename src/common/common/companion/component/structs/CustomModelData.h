@@ -1,5 +1,7 @@
 #pragma once
 
+#include "companion/api/Export.h"
+
 #include <ll/api/Expected.h>
 #include <mc/deps/nbt/CompoundTagVariant.h>
 
@@ -18,8 +20,8 @@ struct CustomModelData {
     std::vector<std::string>   mStrings;
     std::vector<std::uint32_t> mColors;
 
-    [[nodiscard]] CompoundTag                          toNbt() const;
-    [[nodiscard]] static ll::Expected<CustomModelData> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI CompoundTag                          toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<CustomModelData> parse(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

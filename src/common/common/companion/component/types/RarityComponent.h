@@ -39,11 +39,11 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
 
-    [[nodiscard]] static std::optional<Rarity> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI static std::optional<Rarity> get(ItemStackBase const& stack);
 
-    [[nodiscard]] static std::optional<Rarity> parse(std::string_view name);
+    MYCOMPANION_NDAPI static std::optional<Rarity> parse(std::string_view name);
 
     MYCOMPANION_NDAPI static std::string_view name(Rarity rarity);
 };

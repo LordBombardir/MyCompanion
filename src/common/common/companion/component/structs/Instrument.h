@@ -1,5 +1,6 @@
 #pragma once
 
+#include "companion/api/Export.h"
 #include "companion/component/structs/SoundEvent.h"
 
 #include <ll/api/Expected.h>
@@ -18,9 +19,9 @@ struct Instrument {
     float                      mRange       = 256.0f;
     CompoundTagVariant         mDescription{std::string{}};
 
-    [[nodiscard]] int                             durationTicks() const;
-    [[nodiscard]] CompoundTagVariant              toNbt() const;
-    [[nodiscard]] static ll::Expected<Instrument> parse(CompoundTagVariant const& raw);
+    MYCOMPANION_NDAPI int                             durationTicks() const;
+    MYCOMPANION_NDAPI CompoundTagVariant              toNbt() const;
+    MYCOMPANION_NDAPI static ll::Expected<Instrument> parse(CompoundTagVariant const& raw);
 };
 
 } // namespace companion

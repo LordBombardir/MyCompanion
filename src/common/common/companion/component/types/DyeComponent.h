@@ -43,11 +43,11 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
 
-    [[nodiscard]] static std::optional<ItemColor>        get(ItemStackBase const& stack);
-    [[nodiscard]] static std::optional<ItemColor>        parse(std::string_view name);
-    [[nodiscard]] static std::optional<std::string_view> name(ItemColor color);
+    MYCOMPANION_NDAPI static std::optional<ItemColor>        get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI static std::optional<ItemColor>        parse(std::string_view name);
+    MYCOMPANION_NDAPI static std::optional<std::string_view> name(ItemColor color);
 };
 
 } // namespace companion

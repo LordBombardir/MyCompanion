@@ -72,6 +72,26 @@ ComponentRegistry& ComponentRegistry::getInstance() {
     return instance;
 }
 
+ItemComponent& ComponentRegistry::addComponentInternal(std::unique_ptr<ItemComponent> component) {
+    auto const  normalized = normalizeId(component->getId());
+    std::string key{normalized.value_or(component->getId())};
+
+    std::vector<std::uint64_t> staleTokens;
+    for (auto const& [token, registeredKey] : mCustomTokens) {
+        if (registeredKey == key) {
+            staleTokens.push_back(token);
+        }
+    }
+
+    for (auto const token : staleTokens) {
+        mCustomTokens.erase(token);
+    }
+
+    auto& stored = mComponents[key];
+    stored       = std::move(component);
+    return *stored;
+}
+
 void ComponentRegistry::registerBuiltins() {
     if (mBuiltinsRegistered) {
         return;

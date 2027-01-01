@@ -20,6 +20,20 @@
 
 namespace companion::api {
 
+static std::string canonicalBuilderKey(std::string_view id) {
+    if (auto const normalized = ComponentRegistry::normalizeId(id)) {
+        return std::string{*normalized};
+    }
+
+    return std::string{id};
+}
+
+static void setPatchValue(CompoundTag& patch, std::string_view id, CompoundTagVariant value) {
+    std::string const key = canonicalBuilderKey(id);
+    patch.mTags.erase("!" + key);
+    patch[key] = std::move(value);
+}
+
 bool isRegistered(std::string_view id) { return ComponentRegistry::getInstance().contains(id); }
 
 std::vector<std::string> listRegisteredIds() { return ComponentRegistry::getInstance().listIds(); }
@@ -165,7 +179,7 @@ ll::Expected<bool> removeComponent(ItemStackBase& stack, std::string_view id) {
 std::size_t clearAllComponents(ItemStackBase& stack) {
     auto const& registry = ComponentRegistry::getInstance();
 
-    std::vector<ItemComponent const*> present;
+    std::vector<std::string> presentIds;
     for (auto const& id : registry.listIds()) {
         auto const* component = registry.find(id);
         if (!component) {
@@ -173,13 +187,14 @@ std::size_t clearAllComponents(ItemStackBase& stack) {
         }
 
         if (component->readValue(stack).has_value() || ComponentStorage::has(stack, component->getId())) {
-            present.push_back(component);
+            presentIds.emplace_back(component->getId());
         }
     }
 
     std::size_t removedCount = 0;
-    for (auto const* component : present) {
-        if (removeComponentWithEvents(stack, *component)) {
+    for (auto const& id : presentIds) {
+        auto const* component = registry.find(id);
+        if (component && removeComponentWithEvents(stack, *component)) {
             ++removedCount;
         }
     }
@@ -194,8 +209,11 @@ std::size_t clearAllComponents(ItemStackBase& stack) {
         }
 
         for (auto const& key : unknownKeys) {
+            bool const had = ComponentStorage::has(stack, key);
             ComponentStorage::remove(stack, key);
-            ++removedCount;
+            if (had && !ComponentStorage::has(stack, key)) {
+                ++removedCount;
+            }
         }
     }
 
@@ -323,7 +341,7 @@ ItemComponentBuilder::ItemComponentBuilder(ItemStackBase& stack) : mStack(&stack
 
 ItemComponentBuilder& ItemComponentBuilder::setNbt(std::string_view id, CompoundTagVariant const& raw) {
     if (!mError) {
-        mPatch[std::string{id}] = raw;
+        setPatchValue(mPatch, id, raw);
     }
 
     return *this;
@@ -346,7 +364,7 @@ ItemComponentBuilder& ItemComponentBuilder::setSnbt(std::string_view id, std::st
         return *this;
     }
 
-    mPatch[std::string{id}] = std::move(*parsed);
+    setPatchValue(mPatch, id, std::move(*parsed));
     return *this;
 }
 
@@ -361,20 +379,20 @@ ItemComponentBuilder& ItemComponentBuilder::setJson(std::string_view id, Json::V
         return *this;
     }
 
-    mPatch[std::string{id}] = std::move(*converted);
+    setPatchValue(mPatch, id, std::move(*converted));
     return *this;
 }
 
 ItemComponentBuilder& ItemComponentBuilder::remove(std::string_view id) {
     if (!mError) {
-        std::string key;
-        if (id.starts_with('!')) {
-            key = std::string{id};
-        } else {
-            key = "!" + std::string{id};
+        std::string_view stripped = id;
+        if (stripped.starts_with('!')) {
+            stripped.remove_prefix(1);
         }
 
-        mPatch[key] = CompoundTagVariant{ByteTag{1}};
+        std::string const key = canonicalBuilderKey(stripped);
+        mPatch.mTags.erase(key);
+        mPatch["!" + key] = CompoundTagVariant{ByteTag{1}};
     }
 
     return *this;
@@ -390,7 +408,7 @@ void ItemComponentBuilder::setEncoded(std::string_view id, ll::Expected<Compound
         return;
     }
 
-    mPatch[std::string{id}] = std::move(*encoded);
+    setPatchValue(mPatch, id, std::move(*encoded));
 }
 
 ll::Expected<void> ItemComponentBuilder::apply() {

@@ -40,14 +40,14 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant> normalize(CompoundTagVariant const& raw) const override;
 
-    void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
-    void remove(ItemStackBase& stack) const override;
+    MYCOMPANION_API void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
+    MYCOMPANION_API void remove(ItemStackBase& stack) const override;
 
-    [[nodiscard]] std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
-    [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
-    [[nodiscard]] static std::optional<Fireworks> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
+    MYCOMPANION_NDAPI bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
+    MYCOMPANION_NDAPI static std::optional<Fireworks> get(ItemStackBase const& stack);
 };
 
 } // namespace companion

@@ -28,15 +28,15 @@ class DamageComponent final : public IntRangeComponent {
 public:
     static constexpr std::string_view Id = "damage";
 
-    DamageComponent();
+    MYCOMPANION_API DamageComponent();
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
+    MYCOMPANION_API void apply(ItemStackBase& stack, CompoundTagVariant const& value) const override;
 
-    void                                            remove(ItemStackBase& stack) const override;
-    [[nodiscard]] std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
-    [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
+    MYCOMPANION_API void remove(ItemStackBase& stack) const override;
+    MYCOMPANION_NDAPI std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
+    MYCOMPANION_NDAPI bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
 
     MYCOMPANION_NDAPI static std::optional<int> get(ItemStackBase const& stack);
 };

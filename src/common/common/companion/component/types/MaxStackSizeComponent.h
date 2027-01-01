@@ -34,8 +34,8 @@ public:
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
     [[nodiscard]] static std::optional<int> get(ItemStackBase const& stack) { return readInt(stack, Id); }
-    [[nodiscard]] std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
-    [[nodiscard]] bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
+    MYCOMPANION_NDAPI std::optional<CompoundTagVariant> readValue(ItemStackBase const& stack) const override;
+    MYCOMPANION_NDAPI bool matchesValue(ItemStackBase const& stack, CompoundTagVariant const& expected) const override;
 };
 
 } // namespace companion

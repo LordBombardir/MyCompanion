@@ -32,7 +32,7 @@ ll::Expected<ComponentPatch> ComponentPatch::parse(CompoundTag const& patch) {
         }
 
         if (remove) {
-            result.mChanges.push_back({component, std::nullopt});
+            result.mChanges.push_back({std::string{component->getId()}, std::nullopt});
             continue;
         }
 
@@ -47,17 +47,23 @@ ll::Expected<ComponentPatch> ComponentPatch::parse(CompoundTag const& patch) {
             );
         }
 
-        result.mChanges.push_back({component, std::move(*normalized)});
+        result.mChanges.push_back({std::string{component->getId()}, std::move(*normalized)});
     }
 
     return result;
 }
 
 void ComponentPatch::applyTo(ItemStackBase& stack) const {
+    auto const& registry     = ComponentRegistry::getInstance();
     std::size_t appliedCount = 0;
     std::size_t removedCount = 0;
 
-    for (auto const& [component, value] : mChanges) {
+    for (auto const& [id, value] : mChanges) {
+        auto const* component = registry.find(id);
+        if (!component) {
+            continue;
+        }
+
         if (value) {
             if (applyComponentWithEvents(stack, *component, *value)) {
                 ++appliedCount;

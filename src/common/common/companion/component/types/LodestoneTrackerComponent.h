@@ -42,8 +42,8 @@ public:
 
     [[nodiscard]] std::string_view getId() const override { return Id; }
 
-    [[nodiscard]] ll::Expected<CompoundTagVariant>       normalize(CompoundTagVariant const& raw) const override;
-    [[nodiscard]] static std::optional<LodestoneTracker> get(ItemStackBase const& stack);
+    MYCOMPANION_NDAPI ll::Expected<CompoundTagVariant>       normalize(CompoundTagVariant const& raw) const override;
+    MYCOMPANION_NDAPI static std::optional<LodestoneTracker> get(ItemStackBase const& stack);
 };
 
 } // namespace companion
