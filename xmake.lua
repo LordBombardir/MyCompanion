@@ -2,7 +2,7 @@ add_rules("mode.debug", "mode.release")
 
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 
-add_requires("levilamina 26.60.10", {configs = {target_type = get_config("target_type")}})
+add_requires("levilamina 26.60.14", {configs = {target_type = get_config("target_type")}})
 
 add_requires("levibuildscript")
 
@@ -15,6 +15,22 @@ option("target_type")
     set_showmenu(true)
     set_values("server", "client")
 option_end()
+
+-- Follows LiteLDev/LeviLamina's src/<side>/<platform>/companion/ layout.
+local function source_roots(base)
+    local side     = get_config("target_type") or "server"
+    local platform = get_config("plat") or "windows"
+    local roots    = {}
+    for _, side_dir in ipairs({"common", side}) do
+        for _, platform_dir in ipairs({"common", platform}) do
+            local root = base .. "/" .. side_dir .. "/" .. platform_dir
+            if os.isdir(root) then
+                table.insert(roots, root)
+            end
+        end
+    end
+    return roots
+end
 
 target("MyCompanion")
     add_rules("@levibuildscript/linkrule")
@@ -56,17 +72,38 @@ target("MyCompanion")
 
     set_languages("c++20")
     add_defines("_HAS_CXX23=1")
+    add_defines("MYCOMPANION_EXPORT")
 
-    add_headerfiles("src/**.h")
-    add_files("src/**.cpp")
-    add_includedirs("src")
-
-    if is_config("target_type", "server") then
-        add_includedirs("src-server")
-        add_files("src-server/**.cpp")
-        add_headerfiles("src-server/**.h")
-    else
-        add_includedirs("src-client")
-        add_files("src-client/**.cpp")
-        add_headerfiles("src-client/**.h")
+    for _, root in ipairs(source_roots("src")) do
+        add_includedirs(root)
+        add_headerfiles(root .. "/**.h")
+        add_files(root .. "/**.cpp")
     end
+
+    after_build(function (target)
+        local srcBase = path.join(os.projectdir(), "src", "common", "common", "companion")
+        local binDir = path.join(os.projectdir(), "bin")
+        local libDir = path.join(binDir, "lib")
+        local includeDir = path.join(binDir, "include", "companion")
+        local libFile = path.join(target:targetdir(), target:name() .. ".lib")
+
+        if os.isfile(libFile) then
+            os.mkdir(libDir)
+            os.cp(libFile, path.join(libDir, target:name() .. ".lib"))
+        end
+
+        if os.isdir(includeDir) then
+            os.rm(includeDir)
+        end
+
+        os.mkdir(path.join(includeDir, "api"))
+        os.mkdir(path.join(includeDir, "component", "types"))
+        os.mkdir(path.join(includeDir, "component", "structs"))
+        os.mkdir(path.join(includeDir, "component", "util"))
+
+        os.cp(path.join(srcBase, "api", "*.h"), path.join(includeDir, "api"))
+        os.cp(path.join(srcBase, "component", "*.h"), path.join(includeDir, "component"))
+        os.cp(path.join(srcBase, "component", "types", "*.h"), path.join(includeDir, "component", "types"))
+        os.cp(path.join(srcBase, "component", "structs", "*.h"), path.join(includeDir, "component", "structs"))
+        os.cp(path.join(srcBase, "component", "util", "NbtUtils.h"), path.join(includeDir, "component", "util"))
+    end)

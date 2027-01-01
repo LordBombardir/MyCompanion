@@ -16,7 +16,7 @@ Use it to build adventure maps, quest rewards, server items, and custom gameplay
 - **Map and server tools:** prefilled containers, locks and keys, entity spawn data, and compass targets.
 - **Models and animations:** item model overrides, resource-pack selection data, and player heads with their owners' skins.
 
-There are **40 components**. See the [complete component reference](docs/COMPONENTS.md) for parameters, limitations, and commands.
+There are **40 components**. See the [complete component reference](docs/COMPONENTS.md) for parameters, limitations, and commands, or the [developer API documentation](docs/API.md) to integrate with MyCompanion from C++ mods.
 
 ## Compatibility and installation
 
